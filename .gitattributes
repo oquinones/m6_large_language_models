@@ -1,0 +1,22 @@
+# Finales de línea LF en el repositorio y en la copia de trabajo, en cualquier
+# sistema (coherente con ruff.toml: line-ending = "lf").
+* text=auto eol=lf
+
+# Scripts de Windows con CRLF
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Scripts de Linux con LF
+*.sh text eol=lf
+
+# Binarios: sin conversión ni diff de texto
+*.woff2 binary
+*.woff binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.xlsx binary
+*.duckdb binary
+*.parquet binary
+*.pdf binary
