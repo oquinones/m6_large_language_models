@@ -29,3 +29,7 @@ __pycache__/
 
 # Local Claude settings
 .claude/
+CLAUDE.md
+
+# Local working plan (not versioned)
+/docs/plan.md
