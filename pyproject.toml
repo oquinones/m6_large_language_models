@@ -39,6 +39,7 @@ testpaths = ["tests"]
 [dependency-groups]
 dev = [
     "ipykernel>=7.4.0",
+    "nbconvert>=7.18.0",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
 ]
