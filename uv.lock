@@ -3636,6 +3636,7 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "pymupdf" },
     { name = "python-dotenv" },
+    { name = "pyyaml" },
     { name = "streamlit" },
 ]
 
@@ -3664,6 +3665,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.16.4" },
     { name = "pymupdf", specifier = ">=2.3" },
     { name = "python-dotenv", specifier = ">=1.2.5" },
+    { name = "pyyaml", specifier = ">=6.0.5" },
     { name = "streamlit", specifier = ">=1.69.0" },
 ]
 
