@@ -3,23 +3,39 @@
 .env.*
 !.env.example
 *.env
-**/.streamlit/secrets.toml
 
 # Python
-.venv/
 __pycache__/
-*.py[cod]
+*.py[codz]
+*$py.class
 
 # Tool caches
 .pytest_cache/
 .ruff_cache/
+
+# PyBuilder
+.pybuilder/
+target/
+
+# Environments
+.env
+.envrc
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# IDEs and editors
+.vscode/
 
 # Generated data and logs
 /logs/
 /data/processed/
 /data/qdrant/
 
-# Notebooks
+# Jupyter Notebook
 .ipynb_checkpoints/
 
 # Build artifacts
@@ -34,5 +50,8 @@ CLAUDE.md
 # Local working plan (not versioned)
 /docs/plan.md
 
-# Tests locales (no versionados)
+# Tests locales (not versioned)
 /tests/
+
+# Streamlit
+.streamlit/secrets.toml
