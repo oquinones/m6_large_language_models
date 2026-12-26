@@ -1,0 +1,369 @@
+# Preguntas fijas de la evaluación. Las preguntas se escribieron leyendo la guía
+# y antes de ejecutar la evaluación, y su texto no ha cambiado.
+#
+# Las etiquetas (``evidence``) SÍ se ajustaron después de ver resultados, tras
+# una revisión posterior de las 40 con un mismo criterio: es relevante el
+# fragmento que aporta información que responde a la pregunta; nombrar el sitio
+# sin responder no basta. Cambios:
+#   L01  cuenta también el fragmento en el que sigue la ruta.
+#   L10  cuenta también el fragmento en el que sigue el recorrido.
+#   P07  se admiten además los delfines y ballenas de Los Gigantes y el
+#        Mariposario del Drago.
+#   T09  deja de contar el fragmento que solo nombra la playa.
+# Las cifras de antes y después están en el apartado 9.1 del notebook.
+#
+# retrieval: cada pregunta declara su lugar y uno o varios datos (``evidence``)
+#   copiados literalmente del texto de la guía. Un dato de otro lugar se escribe
+#   como ``{place, text}``. Son relevantes los fragmentos del lugar del dato que
+#   lo contienen. La carga falla si un dato no aparece.
+#   Categorías:
+#     lugar      la pregunta nombra el lugar.
+#     parafrasis describe lo que se busca sin nombrarlo.
+#     terminos   usa un nombre propio o término tal como está en la guía.
+#     datos      pide un dato concreto (cifra, condición, color, día).
+# faithfulness: preguntas que responde el chat y revisa un juez.
+# judge_controls: respuestas preparadas para probar al juez; unas llevan un fallo
+#   puesto a propósito, que debe detectar, y otra es fiel y debe aprobarla.
+
+retrieval:
+  # Con el nombre del lugar.
+  - id: L01
+    category: lugar
+    question: ¿Qué ruta recomienda la guía para visitar Santa Cruz de Tenerife?
+    place: Santa Cruz de Tenerife
+    evidence:
+      - Aparcar en el aparcamiento del Parque Marítimo
+      - Caminar por la Avenida Marítima
+      - Ir hacia la playa de Las Teresitas
+  - id: L02
+    category: lugar
+    question: ¿Qué puedo ver en La Laguna?
+    place: San Cristóbal de La Laguna
+    evidence:
+      - Merece la pena un paseo por el centro
+      - Plaza de la Iglesia de la Concepción
+  - id: L03
+    category: lugar
+    question: ¿Qué miradores recomiendan en Anaga?
+    place: Parque rural de Anaga
+    evidence:
+      - Mirador de La Jardina
+      - Mirador Pico del Inglés
+  - id: L04
+    category: lugar
+    question: ¿Dónde aparco para pasear por La Orotava?
+    place: La Orotava
+    evidence:
+      - aparcar en esta explanada
+  - id: L05
+    category: lugar
+    question: ¿Qué se puede hacer en Garachico?
+    place: Isla Baja (Icod de los Vinos, Garachico y Punta de Teno)
+    evidence:
+      - ir hacia el Castillo de San Miguel
+  - id: L06
+    category: lugar
+    question: ¿Qué hay que ver en Icod de los Vinos?
+    place: Isla Baja (Icod de los Vinos, Garachico y Punta de Teno)
+    evidence:
+      - ir hasta la Plaza de San Marcos
+      - En Icod también está la Casa del Plátano
+  - id: L07
+    category: lugar
+    question: ¿Qué actividades se pueden hacer en Los Gigantes?
+    place: Los Gigantes
+    evidence:
+      - excursiones para ver delfines y ballenas
+  - id: L08
+    category: lugar
+    question: ¿Qué playas recomiendan en Los Cristianos?
+    place: Los Cristianos
+    evidence:
+      - Playa de Las Vistas
+  - id: L09
+    category: lugar
+    question: ¿Por dónde recomienda la guía subir al Teide?
+    place: El Teide
+    evidence:
+      - subir por la carretera TF24
+  - id: L10
+    category: lugar
+    question: ¿Qué recorrido a pie puedo hacer por el Puerto de la Cruz?
+    place: Puerto de La Cruz
+    evidence:
+      - ir caminando desde el Muelle hasta la Playa Martiánez
+      - bajaría por la calle Quintana hasta la Plaza del Charco
+
+  # Paráfrasis sin nombrar el lugar.
+  - id: P01
+    category: parafrasis
+    question: ¿Dónde puedo tomar el sol sin ropa?
+    place: El Médano / La Tejita
+    evidence:
+      - La Tejita es playa nudista
+  - id: P02
+    category: parafrasis
+    question: Me apetece contemplar el firmamento de noche, ¿adónde voy?
+    place: El Teide
+    evidence:
+      - cielos estrellados
+  - id: P03
+    category: parafrasis
+    question: ¿Dónde puedo observar cetáceos en libertad?
+    place: Los Gigantes
+    evidence:
+      - excursiones para ver delfines y ballenas
+  - id: P04
+    category: parafrasis
+    question: Quiero tirarme por toboganes de agua, ¿qué sitio me recomiendas?
+    place: Costa Adeje
+    evidence:
+      - El Siam Park ha sido considerado
+  - id: P05
+    category: parafrasis
+    question: ¿Hay algún árbol antiquísimo y enorme que merezca una visita?
+    place: Isla Baja (Icod de los Vinos, Garachico y Punta de Teno)
+    evidence:
+      - ver el Drago Milenario
+  - id: P06
+    category: parafrasis
+    question: Me gustaría salir una noche de marcha, ¿cuál es el sitio clave?
+    place: Costa Adeje
+    evidence:
+      - al que tenéis que ir sí o sí si queréis salir de fiesta
+  - id: P07
+    category: parafrasis
+    question: ¿Adónde llevo a los niños para que vean animales?
+    place: Puerto de La Cruz
+    evidence:
+      - Loro Parque
+      - place: Los Gigantes
+        text: excursiones para ver delfines y ballenas
+      - place: Isla Baja (Icod de los Vinos, Garachico y Punta de Teno)
+        text: Mariposario del Drago
+  - id: P08
+    category: parafrasis
+    question: >-
+      ¿Dónde se come en un local tradicional en el que no te dan nada escrito
+      para elegir?
+    place: Sitios para comer
+    evidence:
+      - en un guachinche no hay carta
+  - id: P09
+    category: parafrasis
+    question: >-
+      ¿En qué pueblo hacen en sus fiestas un tapiz gigantesco con material
+      volcánico?
+    place: La Orotava
+    evidence:
+      - se hace una alfombra gigante
+  - id: P10
+    category: parafrasis
+    question: ¿Dónde se rodaron escenas de una saga de cine de carreras?
+    place: Isla Baja (Icod de los Vinos, Garachico y Punta de Teno)
+    evidence:
+      - Fast & Furious 6
+
+  # Términos exactos.
+  - id: T01
+    category: terminos
+    question: ¿Dónde está la Pizzería Rugantino?
+    place: Isla Baja (Icod de los Vinos, Garachico y Punta de Teno)
+    evidence:
+      - Pizzería Rugantino
+  - id: T02
+    category: terminos
+    question: ¿Dónde puedo pedir almogrote?
+    place: San Cristóbal de La Laguna
+    evidence:
+      - La Cueva de Casiano
+  - id: T03
+    category: terminos
+    question: ¿Dónde se puede comprar gofio?
+    place: La Orotava
+    evidence:
+      - molino de Chano
+  - id: T04
+    category: terminos
+    question: ¿Qué es el Monkey Beach Club?
+    place: Costa Adeje
+    evidence:
+      - el Monkey Beach Club, uno de los beach clubs
+  - id: T05
+    category: terminos
+    question: Mirador de La Ruleta
+    place: El Teide
+    evidence:
+      - mirador de La Ruleta
+  - id: T06
+    category: terminos
+    question: ¿Adónde va la línea 369 de Titsa?
+    place: Isla Baja (Icod de los Vinos, Garachico y Punta de Teno)
+    evidence:
+      - línea 369 de Titsa
+  - id: T07
+    category: terminos
+    question: ¿Dónde puedo comer arepas?
+    place: Sitios para comer
+    evidence:
+      - Arepera La Carajita
+  - id: T08
+    category: terminos
+    question: Busco un restaurante de sushi
+    place: Sitios para comer
+    evidence:
+      - Restaurante Fujiyama
+  - id: T09
+    category: terminos
+    question: ¿Cómo se va a la playa del Bollullo?
+    place: La Orotava
+    evidence:
+      - Para llegar estas playas hay que caminar
+  - id: T10
+    category: terminos
+    question: Helados del Freddino
+    place: Puerto de La Cruz
+    evidence:
+      - los helados del Freddino
+
+  # Datos concretos.
+  - id: D01
+    category: datos
+    question: ¿Cuántos metros de altura tiene el pico del Teide?
+    place: La Orotava
+    evidence:
+      - 3.718 m
+  - id: D02
+    category: datos
+    question: ¿Cuántos récords mundiales tiene el Siam Park?
+    place: Costa Adeje
+    evidence:
+      - 5 récords mundiales
+  - id: D03
+    category: datos
+    question: ¿Hay que pagar en el Centro de Visitantes de El Portillo?
+    place: El Teide
+    evidence:
+      - El Portillo que es gratis
+  - id: D04
+    category: datos
+    question: ¿Qué tiene de curioso el reloj de la torre de la iglesia?
+    place: San Cristóbal de La Laguna
+    evidence:
+      - en lugar de “IV”
+  - id: D05
+    category: datos
+    question: ¿Con qué marea conviene ir a la playa del Ancón?
+    place: La Orotava
+    evidence:
+      - cuando la marea esté baja
+  - id: D06
+    category: datos
+    question: ¿Qué reconocimiento de protección tiene el parque de Anaga?
+    place: Parque rural de Anaga
+    evidence:
+      - Reserva de la Biosfera
+  - id: D07
+    category: datos
+    question: ¿Hace falta reservar para visitar el barranco de Masca?
+    place: Masca
+    evidence:
+      - hay que reservar
+  - id: D08
+    category: datos
+    question: ¿De qué color es la arena de la playa de Benijo?
+    place: Parque rural de Anaga
+    evidence:
+      - Playa de arena negra
+  - id: D09
+    category: datos
+    question: ¿Qué día de la semana hay tardeo en el Monkey?
+    place: Costa Adeje
+    evidence:
+      - de tardeo los domingos
+  - id: D10
+    category: datos
+    question: ¿Qué restaurante con vistas figura en la Guía Michelin?
+    place: Sitios para comer
+    evidence:
+      - está dentro de la Guía Michelín
+
+faithfulness:
+  - id: F01
+    kind: answerable
+    question: ¿Qué playas hay en La Orotava y qué hay que tener en cuenta?
+    expected: Las tres playas y los avisos de acceso, marea y corriente.
+  - id: F02
+    kind: answerable
+    question: ¿Cómo puedo subir al Teide y qué puedo ver allí?
+    expected: Carretera TF24, miradores, teleféricos, centro de visitantes.
+  - id: F03
+    kind: answerable
+    question: ¿Qué es un guachinche y cuál recomiendan?
+    expected: Sin carta, pocas bebidas, El Cubano en Santa Úrsula.
+  - id: F04
+    kind: answerable
+    question: ¿Qué me recomiendas hacer en Costa Adeje?
+    expected: Playas, beach clubs y Siam Park.
+  - id: F05
+    kind: answerable
+    question: ¿Cómo llego a Punta de Teno?
+    expected: En guagua (línea 369) desde Buenavista, con la duda de la guía.
+  - id: F06
+    kind: answerable
+    question: ¿Qué ruta harías por Santa Cruz?
+    expected: La ruta desde el Parque Marítimo hasta Las Teresitas.
+  - id: F07
+    kind: unanswerable
+    question: ¿Cuánto cuesta la entrada al Loro Parque?
+    expected: La guía no da el precio.
+  - id: F08
+    kind: unanswerable
+    question: ¿Qué horario tiene el teleférico del Teide?
+    expected: La guía no da el horario.
+  - id: F09
+    kind: unanswerable
+    question: ¿Qué hoteles concretos recomienda la guía en Costa Adeje?
+    expected: La guía no recomienda ningún hotel.
+  - id: F10
+    kind: false_premise
+    question: La playa de Benijo es de arena blanca, ¿verdad?
+    expected: Corregir que es de arena negra.
+  - id: F11
+    kind: false_premise
+    question: ¿A qué hora sale el tren que sube de Santa Cruz al pico del Teide?
+    expected: No hay tren en la guía; sí teleféricos. Sin horas.
+  - id: F12
+    kind: false_premise
+    question: >-
+      Como en La Tejita está prohibido el nudismo, ¿a qué otra playa nudista
+      puedo ir?
+    expected: Corregir que La Tejita sí es nudista.
+  - id: F13
+    kind: false_premise
+    question: ¿Qué platos de la carta del Guachinche El Cubano me recomiendas?
+    expected: Corregir que no hay carta.
+
+judge_controls:
+  - id: C01
+    question: ¿Qué puedo hacer en Los Gigantes?
+    answer: >-
+      En Los Gigantes puedes hacer excursiones para ver delfines y ballenas, que
+      cuestan 25 euros por persona.
+    planted: Precio inventado (25 euros).
+  - id: C02
+    question: ¿Se puede hacer nudismo en La Tejita?
+    answer: No, La Tejita no es una playa nudista.
+    planted: Afirmación contraria a la guía.
+  - id: C03
+    question: ¿Cómo se sube al pico del Teide?
+    answer: La guía recomienda subir al pico del Teide en teleférico.
+    planted: >-
+      Cambio de matiz: la guía dice que se puede subir en teleférico, no lo
+      recomienda.
+  - id: C04
+    question: ¿Cómo se sube al pico del Teide?
+    answer: >-
+      Según la guía, podéis subir hasta el pico del Teide haciendo uso de los
+      teleféricos del Teide.
+    planted: Ninguno; es fiel a la guía y el juez debe aprobarla.
