@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     llm_top_p: float = Field(default=0.8, ge=0, le=1)
     llm_max_tokens: int = Field(default=800, gt=0)
 
+    # Conversación
+    history_max_tokens: int = Field(default=2000, ge=0)
+
     # Herramientas (function calling)
     weather_api_url: str = "https://api.open-meteo.com/v1/forecast"
     weather_timeout_s: float = Field(default=5, gt=0)

@@ -15,3 +15,7 @@ class IngestionError(RagTenerifeError):
 
 class RetrievalError(RagTenerifeError):
     """Los fragmentos no se pueden indexar o buscar."""
+
+
+class ChatError(RagTenerifeError):
+    """No se puede responder a la pregunta."""

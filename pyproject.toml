@@ -17,6 +17,7 @@ dependencies = [
     "python-dotenv>=1.2.5",
     "pyyaml>=6.0.5",
     "streamlit>=1.69.0",
+    "tiktoken>=0.14.0",
 ]
 
 [build-system]

@@ -3638,6 +3638,7 @@ dependencies = [
     { name = "python-dotenv" },
     { name = "pyyaml" },
     { name = "streamlit" },
+    { name = "tiktoken" },
 ]
 
 [package.dev-dependencies]
@@ -3667,6 +3668,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.2.5" },
     { name = "pyyaml", specifier = ">=6.0.5" },
     { name = "streamlit", specifier = ">=1.69.0" },
+    { name = "tiktoken", specifier = ">=0.14.0" },
 ]
 
 [package.metadata.requires-dev]
