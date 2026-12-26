@@ -1,20 +1,21 @@
-"""Project root and default filesystem paths."""
+"""Raíz del proyecto y rutas predeterminadas del sistema de ficheros."""
 
 import os
 from pathlib import Path
 
 
 def _find_project_root() -> Path:
-    """Return the project root.
+    """Devuelve la raíz del proyecto.
 
-    A non-blank ``RAG_TENERIFE_ROOT`` environment variable wins, which is
-    needed by non-editable installs (e.g. Docker). Otherwise the root is
-    deduced from the location of this file in the source tree.
+    Tiene preferencia la variable de entorno ``RAG_TENERIFE_ROOT`` si no
+    está en blanco, necesaria en las instalaciones no editables (p. ej.,
+    Docker). En otro caso, la raíz se deduce de la ubicación de este fichero
+    en el árbol de fuentes.
     """
     root = os.environ.get("RAG_TENERIFE_ROOT", "").strip()
     if root:
         return Path(root).expanduser().resolve()
-    # src/rag_tenerife/core/paths.py -> three levels above ``core``.
+    # src/rag_tenerife/core/paths.py -> tres niveles por encima de ``core``.
     return Path(__file__).resolve().parents[3]
 
 
@@ -31,8 +32,8 @@ EXCLUDED_IMAGES_PATH = RAW_DIR / "excluded_images.yaml"
 
 
 def resolve_path(path: str | Path) -> Path:
-    """Return ``path`` as absolute, relative ones hanging from the root.
+    """Devuelve ``path`` como absoluta; las relativas cuelgan de la raíz.
 
-    A leading ``~`` is expanded to the home directory first.
+    Antes, un ``~`` inicial se expande al directorio personal.
     """
     return PROJECT_ROOT / Path(path).expanduser()

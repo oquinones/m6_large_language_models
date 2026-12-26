@@ -1,0 +1,24 @@
+# Zonas de TENERIFE.pdf y, dentro, sus lugares, en orden de lectura.
+#
+# La ingesta falla si lo que detecta en el PDF no coincide exactamente con
+# esta lista. Si la guía cambia, hay que actualizarla.
+zones:
+  - name: "Zona Norte"
+    places:
+      - "Santa Cruz de Tenerife"
+      - "San Cristóbal de La Laguna"
+      - "Parque rural de Anaga"
+      - "La Orotava"
+      - "Puerto de La Cruz"
+      - "Isla Baja (Icod de los Vinos, Garachico y Punta de Teno)"
+      - "El Teide"
+  - name: "Zona Sur"
+    places:
+      - "Costa Adeje"
+      - "Los Gigantes"
+      - "Masca"
+      - "El Médano / La Tejita"
+      - "Los Cristianos"
+  - name: "Otras Vainas"
+    places:
+      - "Sitios para comer"

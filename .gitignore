@@ -33,3 +33,6 @@ CLAUDE.md
 
 # Local working plan (not versioned)
 /docs/plan.md
+
+# Tests locales (no versionados)
+/tests/

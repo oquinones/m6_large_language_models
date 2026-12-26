@@ -1,1 +1,1 @@
-"""Streamlit settings view."""
+"""Vista de ajustes en Streamlit."""

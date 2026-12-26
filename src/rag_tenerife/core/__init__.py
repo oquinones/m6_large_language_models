@@ -1,1 +1,1 @@
-"""Configuration, paths, logging and exceptions."""
+"""Configuración, rutas, registro de eventos y excepciones."""

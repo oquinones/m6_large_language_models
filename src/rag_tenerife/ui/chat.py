@@ -1,1 +1,1 @@
-"""Streamlit chat view."""
+"""Vista de chat en Streamlit."""

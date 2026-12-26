@@ -1,4 +1,4 @@
-"""Logging configuration for console and file output."""
+"""Configuración del registro de eventos en consola y en fichero."""
 
 import logging
 from pathlib import Path
@@ -6,19 +6,19 @@ from pathlib import Path
 LOG_FILE_NAME = "rag_tenerife.log"
 LOG_FORMAT = "%(asctime)s %(levelname)s [%(name)s] %(message)s"
 
-# Marks the handlers added here, so other handlers are left untouched.
+# Marca los manejadores añadidos aquí, para no tocar los demás.
 _HANDLER_MARK = "_rag_tenerife_handler"
 
 
 def setup_logging(level: str | int, logs_dir: str | Path) -> None:
-    """Send the root logger to the console and to a file.
+    """Envía el registrador raíz a la consola y a un fichero.
 
-    Calling it again replaces the handlers added by the previous call, so
-    records are never duplicated.
+    Una nueva llamada sustituye los manejadores añadidos por la anterior, así
+    que los registros nunca se duplican.
 
-    Args:
-        level: Logging level name (upper case) or number.
-        logs_dir: Folder for the log file, created if it does not exist.
+    Argumentos:
+        level: Nombre del nivel de registro (en mayúsculas) o su número.
+        logs_dir: Carpeta del fichero de registro; se crea si no existe.
     """
     root = logging.getLogger()
     root.setLevel(level)

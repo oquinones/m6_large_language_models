@@ -1,9 +1,13 @@
-"""Application exceptions."""
+"""Excepciones de la aplicación."""
 
 
 class RagTenerifeError(Exception):
-    """Base class for all application errors."""
+    """Clase base de todos los errores de la aplicación."""
 
 
 class ConfigurationError(RagTenerifeError):
-    """The configuration is missing or not valid."""
+    """La configuración falta o no es válida."""
+
+
+class IngestionError(RagTenerifeError):
+    """La guía no se puede convertir en fragmentos."""

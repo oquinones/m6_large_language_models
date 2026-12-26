@@ -1,0 +1,13 @@
+# Imágenes del PDF que la ingesta no debe guardar: solo decorativas o marcas
+# de agua que sean objetos independientes. Una foto con marca de agua
+# incrustada no se excluye.
+#
+# Cada entrada es la huella SHA-256 del fichero tal como se guarda en
+# data/processed/images/. Ejemplo:
+#
+# excluded_sha256:
+#   - "0123...cdef"  # motivo
+#
+# Revisadas las 37 imágenes de la guía: todas son fotografías, así que no se
+# excluye ninguna.
+excluded_sha256: []
