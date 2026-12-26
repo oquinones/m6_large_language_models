@@ -11,3 +11,7 @@ class ConfigurationError(RagTenerifeError):
 
 class IngestionError(RagTenerifeError):
     """La guía no se puede convertir en fragmentos."""
+
+
+class RetrievalError(RagTenerifeError):
+    """Los fragmentos no se pueden indexar o buscar."""

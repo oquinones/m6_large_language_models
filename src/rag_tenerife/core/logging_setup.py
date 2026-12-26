@@ -8,6 +8,8 @@ LOG_FORMAT = "%(asctime)s %(levelname)s [%(name)s] %(message)s"
 
 # Marca los manejadores añadidos aquí, para no tocar los demás.
 _HANDLER_MARK = "_rag_tenerife_handler"
+# En DEBUG escriben las peticiones a OpenAI, con sus cabeceras y su contenido.
+_HTTP_LOGGERS = ("httpcore", "httpcore2", "httpx", "openai")
 
 
 def setup_logging(level: str | int, logs_dir: str | Path) -> None:
@@ -22,6 +24,9 @@ def setup_logging(level: str | int, logs_dir: str | Path) -> None:
     """
     root = logging.getLogger()
     root.setLevel(level)
+    quiet = logging.WARNING if root.level <= logging.DEBUG else logging.NOTSET
+    for name in _HTTP_LOGGERS:
+        logging.getLogger(name).setLevel(quiet)
 
     logs_path = Path(logs_dir)
     logs_path.mkdir(parents=True, exist_ok=True)

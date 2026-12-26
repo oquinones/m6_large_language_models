@@ -2,9 +2,15 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import Field, SecretStr, ValidationInfo, field_validator
+from pydantic import (
+    Field,
+    SecretStr,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from rag_tenerife.core import paths
@@ -55,6 +61,12 @@ class Settings(BaseSettings):
 
     # Base vectorial: sin URL, Qdrant se ejecuta en local en ``qdrant_dir``.
     qdrant_url: str | None = None
+    qdrant_collection: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1)
+    ] = "tenerife_guide"
+
+    # Recuperación
+    retrieval_top_k: int = Field(default=5, ge=1)
 
     # Rutas
     pdf_path: Path = paths.PDF_PATH
@@ -68,7 +80,15 @@ class Settings(BaseSettings):
         "INFO"
     )
 
-    @field_validator("openai_api_key", "api_url", "qdrant_url", mode="before")
+    @field_validator("openai_api_key", mode="before")
+    @classmethod
+    def _strip_api_key(cls, value: Any) -> Any:
+        """Quita los espacios y saltos de línea que rodean la clave."""
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
+
+    @field_validator("api_url", "qdrant_url", mode="before")
     @classmethod
     def _blank_as_none(cls, value: Any) -> Any:
         """Convierte en ``None`` los valores opcionales en blanco."""
