@@ -3639,6 +3639,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "streamlit" },
     { name = "tiktoken" },
+    { name = "tzdata" },
 ]
 
 [package.dev-dependencies]
@@ -3669,6 +3670,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.5" },
     { name = "streamlit", specifier = ">=1.69.0" },
     { name = "tiktoken", specifier = ">=0.14.0" },
+    { name = "tzdata", specifier = ">=2026.6" },
 ]
 
 [package.metadata.requires-dev]

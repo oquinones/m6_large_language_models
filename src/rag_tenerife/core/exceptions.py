@@ -19,3 +19,15 @@ class RetrievalError(RagTenerifeError):
 
 class ChatError(RagTenerifeError):
     """No se puede responder a la pregunta."""
+
+
+class WeatherError(RagTenerifeError):
+    """No se puede obtener el pronóstico.
+
+    ``kind`` identifica el tipo de fallo para quien tenga que tratarlo.
+    """
+
+    def __init__(self, kind: str, message: str) -> None:
+        """Guarda el tipo de fallo y el mensaje para el usuario."""
+        super().__init__(message)
+        self.kind = kind

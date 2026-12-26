@@ -1,1 +1,1 @@
-"""Asistente turístico de Tenerife basado en RAG híbrido."""
+"""Asistente turístico de Tenerife basado en RAG híbrido de Tenerife."""

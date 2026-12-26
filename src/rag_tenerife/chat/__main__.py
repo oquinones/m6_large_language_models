@@ -9,6 +9,7 @@ from rag_tenerife.chat.service import ChatAnswer, ChatService
 from rag_tenerife.core.config import get_settings
 from rag_tenerife.core.exceptions import RagTenerifeError
 from rag_tenerife.core.logging_setup import setup_logging
+from rag_tenerife.tools import ToolCallRecord
 
 RESET_COMMAND = "/reiniciar"
 EXIT_COMMAND = "/salir"
@@ -61,17 +62,42 @@ def _quiet_console() -> None:
 
 
 def _show(answer: ChatAnswer) -> None:
-    """Escribe la respuesta, sus fuentes y el aviso de corte."""
+    """Escribe la respuesta, el aviso de corte, el tiempo y las fuentes."""
     print(f"\nAsistente: {answer.answer}")
     if answer.truncated:
         print(
             "\nAviso: la respuesta se ha cortado por el máximo de tokens "
             "(LLM_MAX_TOKENS)."
         )
+    if answer.tool_calls:
+        # Sin resultados puede que no se llegara a llamar a la API.
+        obtained = any(call.result for call in answer.tool_calls)
+        print(
+            "\nSe ha consultado el tiempo:"
+            if obtained
+            else "\nNo se ha obtenido ningún pronóstico:"
+        )
+        for call in answer.tool_calls:
+            print(f"  {_describe_call(call)}")
+        if obtained:
+            print("Fuente del pronóstico: Open-Meteo (https://open-meteo.com)")
     if answer.sources:
         print("\nFuentes:")
         for source in answer.sources:
             print(f"  {_describe(source)}")
+
+
+def _describe_call(call: ToolCallRecord) -> str:
+    """Una línea con el pronóstico obtenido o el motivo del fallo."""
+    if call.result is None:
+        return f"Sin resultado: {call.error.message}"
+    day = call.result
+    return (
+        f"{day.date.isoformat()}, {day.location}: {day.sky}, "
+        f"{day.temperature_min_c:g} a {day.temperature_max_c:g} °C, "
+        f"lluvia {day.rain_probability_pct:g} %, "
+        f"viento hasta {day.wind_max_kmh:g} km/h"
+    )
 
 
 def _describe(source: Source) -> str:

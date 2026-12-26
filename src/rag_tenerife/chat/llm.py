@@ -1,5 +1,8 @@
 """Modelo de lenguaje: creación, llamada y estado de sus respuestas."""
 
+from collections.abc import Sequence
+from typing import Any
+
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_openai import ChatOpenAI
@@ -26,6 +29,19 @@ def create_llm(settings: Settings) -> BaseChatModel:
         max_tokens=settings.llm_max_tokens,
         api_key=settings.openai_api_key,
     )
+
+
+def bind_tools(
+    llm: BaseChatModel, tools: Sequence[dict[str, Any]]
+) -> Any | None:
+    """Devuelve el modelo con las herramientas, o ``None`` si no las admite."""
+    bind = getattr(llm, "bind_tools", None)
+    if bind is None:
+        return None
+    try:
+        return bind(list(tools))
+    except NotImplementedError:
+        return None
 
 
 def invoke_llm(llm: BaseChatModel, messages: list[BaseMessage]) -> AIMessage:

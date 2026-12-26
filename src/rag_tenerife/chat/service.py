@@ -1,18 +1,25 @@
 """Servicio de chat que comparten todas las interfaces."""
 
+import datetime as dt
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 
 from rag_tenerife.chat.citations import (
     Source,
     resolve_citations,
     strip_citations,
 )
-from rag_tenerife.chat.llm import create_llm, invoke_llm, is_truncated
+from rag_tenerife.chat.llm import (
+    bind_tools,
+    create_llm,
+    invoke_llm,
+    is_truncated,
+)
 from rag_tenerife.chat.memory import (
     Conversation,
     TokenCounter,
@@ -30,6 +37,13 @@ from rag_tenerife.retrieval.embeddings import (
 )
 from rag_tenerife.retrieval.models import SearchMode, SearchResult
 from rag_tenerife.retrieval.searching import search
+from rag_tenerife.tools.registry import (
+    GET_WEATHER_TOOL,
+    ToolCallRecord,
+    ToolFailure,
+    run_tool_call,
+)
+from rag_tenerife.tools.weather import WeatherClient
 
 logger = logging.getLogger(__name__)
 
@@ -48,12 +62,14 @@ class ChatAnswer:
         sources: Fragmentos citados, ordenados por número.
         search_query: Consulta con la que se ha buscado en la guía.
         truncated: Si la respuesta se cortó por ``llm_max_tokens``.
+        tool_calls: Llamadas a herramientas, en orden, con lo que devolvieron.
     """
 
     answer: str
     sources: tuple[Source, ...]
     search_query: str
     truncated: bool = False
+    tool_calls: tuple[ToolCallRecord, ...] = ()
 
 
 class ChatService:
@@ -71,6 +87,7 @@ class ChatService:
         llm: BaseChatModel | None = None,
         retriever: Retriever | None = None,
         token_counter: TokenCounter | None = None,
+        weather: WeatherClient | None = None,
     ) -> None:
         """Guarda los ajustes y las dependencias que se quieran sustituir.
 
@@ -79,11 +96,13 @@ class ChatService:
             llm: Modelo de chat; por defecto el de OpenAI.
             retriever: Búsqueda; por defecto la híbrida sobre el índice.
             token_counter: Contador del historial; por defecto el de tiktoken.
+            weather: Cliente del pronóstico; por defecto el de Open-Meteo.
         """
         self._settings = settings
         self._llm = llm
         self._retriever = retriever or self._search_guide
         self._token_counter = token_counter
+        self._weather = weather or WeatherClient(settings)
         self._dense_embeddings = None
         self._sparse_embeddings = None
 
@@ -111,9 +130,14 @@ class ChatService:
         history = conversation.messages
         query = self._search_query(history, question)
         results = self._retriever(query)
-        reply = self._generate(
-            build_answer_messages(history, question, results)
+        tooled_llm = bind_tools(self._llm, [GET_WEATHER_TOOL])
+        # La misma fecha para el prompt y para validar las llamadas, aunque
+        # el turno pase de medianoche.
+        today = None if tooled_llm is None else self._weather.today()
+        messages = build_answer_messages(
+            history, question, results, today=today
         )
+        reply, tool_calls = self._generate(messages, tooled_llm, today)
         answer, sources = resolve_citations(str(reply.text), results)
         truncated = is_truncated(reply)
         if not answer:
@@ -126,11 +150,52 @@ class ChatService:
             max_tokens=self._settings.history_max_tokens,
             token_counter=self._token_counter,
         )
-        return ChatAnswer(answer, sources, query, truncated)
+        return ChatAnswer(answer, sources, query, truncated, tool_calls)
 
-    def _generate(self, messages: list[BaseMessage]) -> AIMessage:
-        """Genera la respuesta; aquí irá el bucle de herramientas."""
-        return invoke_llm(self._llm, messages)
+    def _generate(
+        self,
+        messages: list[BaseMessage],
+        tooled_llm: Any | None,
+        today: dt.date | None,
+    ) -> tuple[AIMessage, tuple[ToolCallRecord, ...]]:
+        """Genera la respuesta, ejecutando las herramientas que pida.
+
+        Tras ``tool_max_rounds`` rondas de llamadas, la respuesta se pide al
+        modelo sin herramientas. Si el servicio del tiempo no responde, no se
+        vuelve a consultar en el mismo turno.
+        """
+        messages = list(messages)
+        records: list[ToolCallRecord] = []
+        outage: ToolFailure | None = None
+        if tooled_llm is not None:
+            for _ in range(self._settings.tool_max_rounds):
+                reply = invoke_llm(tooled_llm, messages)
+                calls = [*reply.tool_calls, *reply.invalid_tool_calls]
+                if not calls:
+                    return reply, tuple(records)
+                messages.append(reply)
+                # Cada llamada necesita su respuesta, o la API rechaza la
+                # siguiente petición.
+                for call in calls:
+                    # Los argumentos que no son JSON llegan como texto.
+                    record = run_tool_call(
+                        call["name"] or "",
+                        "" if call["args"] is None else call["args"],
+                        self._weather,
+                        today=today,
+                        outage=outage,
+                    )
+                    if record.error and record.error.kind == "unavailable":
+                        outage = record.error
+                    records.append(record)
+                    messages.append(
+                        ToolMessage(
+                            record.to_content(),
+                            tool_call_id=call["id"] or "",
+                            status="success" if record.result else "error",
+                        )
+                    )
+        return invoke_llm(self._llm, messages), tuple(records)
 
     def _search_query(self, history: list[BaseMessage], question: str) -> str:
         """Reescribe con el historial la pregunta que se va a buscar.
