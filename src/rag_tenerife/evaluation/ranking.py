@@ -8,6 +8,7 @@ import pandas as pd
 from rag_tenerife.evaluation.dataset import (
     Category,
     RetrievalQuestion,
+    evidence_groups,
     relevant_groups,
 )
 from rag_tenerife.evaluation.metrics import (
@@ -55,6 +56,7 @@ def evaluate_retrieval(
     retrieve: ModeRetriever,
     *,
     k: int,
+    allow_missing: bool = False,
 ) -> list[QuestionResult]:
     """Busca cada pregunta con los tres modos y calcula sus métricas.
 
@@ -62,12 +64,17 @@ def evaluate_retrieval(
     que ``k``), el recíproco de la posición (su media es el MRR) y el recall
     en ``k``.
 
+    Con ``allow_missing``, un dato cuya cita no está entera en ningún
+    fragmento cuenta como no recuperado, en vez de ser un error.
+
     Lanza:
-        EvaluationError: Un dato esperado no está en los fragmentos.
+        EvaluationError: Un dato esperado no está en los fragmentos y no se
+            admite que falte.
     """
     cutoffs = sorted({cut for cut in (*_HIT_CUTOFFS, k) if cut <= k})
     # Se resuelven antes de buscar: un dato mal escrito no gasta llamadas.
-    expected = [relevant_groups(question, chunks) for question in questions]
+    groups_of = evidence_groups if allow_missing else relevant_groups
+    expected = [groups_of(question, chunks) for question in questions]
     results = []
     for question, groups in zip(questions, expected, strict=True):
         relevant = frozenset().union(*groups)

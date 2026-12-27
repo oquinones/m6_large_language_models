@@ -1,4 +1,4 @@
-"""Evaluación de la recuperación y de la fidelidad de las respuestas.
+"""Evaluación de la recuperación, de la fidelidad y de los parámetros.
 
 Los gráficos están aparte, en ``rag_tenerife.evaluation.plots``, para que solo
 ellos necesiten matplotlib (grupo de dependencias ``eval``).
@@ -9,6 +9,17 @@ from rag_tenerife.evaluation.dataset import (
     EvaluationError,
     load_dataset,
     relevant_groups,
+)
+from rag_tenerife.evaluation.experiments import (
+    chunking_table,
+    intact_question_ids,
+    paired_table,
+    run_chunking_experiment,
+    run_temperature_experiment,
+    split_quote_table,
+    temperature_table,
+    unsupported_table,
+    variation_table,
 )
 from rag_tenerife.evaluation.faithfulness import (
     control_table,

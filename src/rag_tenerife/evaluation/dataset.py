@@ -139,6 +139,37 @@ def load_dataset(path: Path = DATASET_PATH) -> EvaluationDataset:
         ) from error
 
 
+def evidence_entries(
+    question: RetrievalQuestion,
+) -> tuple[tuple[str, str], ...]:
+    """Lugar y cita literal de cada dato esperado de una pregunta."""
+    return tuple(
+        (entry.place, entry.text)
+        if isinstance(entry, PlacedQuote)
+        else (question.place, entry)
+        for entry in question.evidence
+    )
+
+
+def evidence_groups(
+    question: RetrievalQuestion, chunks: Sequence[Chunk]
+) -> tuple[frozenset[str], ...]:
+    """Fragmentos que contienen entera la cita de cada dato esperado.
+
+    Devuelve un conjunto de identificadores por dato, vacío si ningún
+    fragmento del lugar contiene la cita. El encabezado de zona y lugar no
+    cuenta como texto.
+    """
+    return tuple(
+        frozenset(
+            chunk.chunk_id
+            for chunk in chunks
+            if chunk.place == place and quote in chunk.text.partition("\n")[2]
+        )
+        for place, quote in evidence_entries(question)
+    )
+
+
 def relevant_groups(
     question: RetrievalQuestion, chunks: Sequence[Chunk]
 ) -> tuple[frozenset[str], ...]:
@@ -151,21 +182,13 @@ def relevant_groups(
     Lanza:
         EvaluationError: Algún dato no está en ningún fragmento del lugar.
     """
-    groups = []
-    for entry in question.evidence:
-        if isinstance(entry, PlacedQuote):
-            place, quote = entry.place, entry.text
-        else:
-            place, quote = question.place, entry
-        found = frozenset(
-            chunk.chunk_id
-            for chunk in chunks
-            if chunk.place == place and quote in chunk.text.partition("\n")[2]
-        )
+    groups = evidence_groups(question, chunks)
+    for (place, quote), found in zip(
+        evidence_entries(question), groups, strict=True
+    ):
         if not found:
             raise EvaluationError(
                 f"{question.id}: {quote!r} no está en ningún fragmento de "
                 f"{place!r}."
             )
-        groups.append(found)
-    return tuple(groups)
+    return groups
