@@ -14,18 +14,18 @@ IMAGES_DIR_NAME = "images"
 def chunk_sections(
     sections: list[Section], chunk_size: int, chunk_overlap: int
 ) -> list[Chunk]:
-    """Divide las secciones en fragmentos que nunca mezclan dos lugares.
+    """Divide las secciones en fragmentos por lugar.
 
     Argumentos:
         sections: Secciones de la guía en orden de lectura.
         chunk_size: Máximo de caracteres de un fragmento, sin contar su
             encabezado.
-        chunk_overlap: Caracteres que comparten los fragmentos consecutivos
-            de una sección.
+        chunk_overlap: Caracteres que comparten los fragmentos consecutivos de
+            una sección.
 
     Devuelve:
-        Fragmentos en orden de lectura. Cada imagen de una sección va a un
-        solo fragmento, el que contiene el texto inmediatamente anterior.
+        Fragmentos en orden de lectura. Cada imagen se asigna únicamente al
+        fragmento que contiene el texto inmediatamente anterior.
     """
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=chunk_size,
@@ -37,8 +37,8 @@ def chunk_sections(
     for section in sections:
         spans = []
         for document in splitter.create_documents([section.text]):
-            # Con tamaño 1 el divisor devuelve también separadores sueltos,
-            # que no tienen texto ni pertenecen a ninguna página.
+            # Con un tamaño de 1, el divisor también devuelve separadores
+            # aislados sin texto ni página asociada.
             if not document.page_content.strip():
                 continue
             start = document.metadata["start_index"]

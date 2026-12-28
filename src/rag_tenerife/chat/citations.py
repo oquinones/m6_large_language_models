@@ -6,14 +6,16 @@ from dataclasses import dataclass
 from rag_tenerife.ingestion.models import ImageRef
 from rag_tenerife.retrieval.models import SearchResult
 
-# Admite [1], [1, 3] y [1-3], con los espacios que la preceden.
+# Admite [1], [1, 3] y [1-3], incluidos los espacios previos a cada cita.
 _CITATION = re.compile(
     r"(?P<space>[ \t]*)\[\s*(?P<body>\d+(?:\s*[,;–-]\s*\d+)*)\s*\]"
 )
-# Citas ya normalizadas, seguidas o enumeradas: [1][2], [1], [2] y [3].
+# Las citas normalizadas pueden aparecer juntas o enumeradas, como en [1][2],
+# [1], [2] y [3].
 _RUN = r"(?:\[\d+\])+(?:[ \t]*(?:[,;]|y|e)[ \t]*(?:\[\d+\])+)*"
-# Al principio de una línea sobran los espacios de detrás; en el resto, los
-# de delante, y los paréntesis que solo contienen citas.
+# Al inicio de una línea se eliminan los espacios posteriores a la cita. En los
+# demás casos se eliminan los anteriores. También se quitan los paréntesis que
+# solo contienen citas.
 _LINE_START_RUN = re.compile(rf"^{_RUN}[ \t]*", re.MULTILINE)
 _INLINE_RUN = re.compile(rf"[ \t]*(?:\([ \t]*{_RUN}[ \t]*\)|{_RUN})")
 
@@ -22,8 +24,8 @@ _INLINE_RUN = re.compile(rf"[ \t]*(?:\([ \t]*{_RUN}[ \t]*\)|{_RUN})")
 class Source:
     """Fragmento citado en una respuesta.
 
-    ``number`` es el que aparece entre corchetes. Las rutas de ``images``
-    son relativas a la carpeta de datos procesados.
+    El atributo ``number`` indica el número entre corchetes. Las rutas de
+    ``images`` son relativas al directorio de datos procesados.
     """
 
     number: int
@@ -37,19 +39,20 @@ class Source:
 def resolve_citations(
     answer: str, results: list[SearchResult]
 ) -> tuple[str, tuple[Source, ...]]:
-    """Devuelve la respuesta sin citas inexistentes y las fuentes citadas.
+    """Devuelve la respuesta depurada y las fuentes citadas.
+
+    Elimina las citas sin un fragmento asociado y separa las citas agrupadas en
+    marcas individuales, como ``[1][3]``.
 
     Argumentos:
-        answer: Texto del modelo; cita los fragmentos por su posición,
-            empezando en 1.
-        results: Fragmentos que se enviaron al modelo, en el mismo orden.
-
-    Las citas agrupadas se reescriben como ``[1][3]``.
+        answer: Texto del modelo con citas numeradas según la posición de cada
+            fragmento, a partir de 1.
+        results: Fragmentos en el orden en que se enviaron al modelo.
     """
     cited: set[int] = set()
 
     def replace(match: re.Match[str]) -> str:
-        """Deja solo los números que corresponden a un fragmento."""
+        """Conserva solo los números que corresponden a un fragmento."""
         numbers = _valid_numbers(match["body"], len(results))
         if not numbers:
             return ""
@@ -64,27 +67,27 @@ def resolve_citations(
 
 
 def strip_citations(answer: str) -> str:
-    """Quita las marcas de cita de una respuesta ya resuelta.
+    """Elimina las marcas de cita antes de guardar la respuesta.
 
-    Es la forma en que se guarda en el historial: sus números no valen para
-    los fragmentos de otro turno.
+    Cada turno utiliza su propia numeración de fragmentos, por lo que las
+    referencias anteriores pierden su validez.
     """
     return _INLINE_RUN.sub("", _LINE_START_RUN.sub("", answer)).strip()
 
 
 def _valid_numbers(body: str, total: int) -> list[int]:
-    """Números entre 1 y ``total`` del interior de unos corchetes."""
+    """Extrae los números entre 1 y ``total`` que figuran entre corchetes."""
     numbers: list[int] = []
     for part in re.split(r"[,;]", body):
         bounds = [int(value) for value in re.findall(r"\d+", part)]
-        # Un intervalo se recorta antes de recorrerlo.
+        # Se limita el intervalo antes de recorrerlo.
         span = range(max(bounds[0], 1), min(bounds[-1], total) + 1)
         numbers.extend(number for number in span if number not in numbers)
     return numbers
 
 
 def _to_source(number: int, result: SearchResult) -> Source:
-    """Toma del fragmento los datos que se muestran como fuente."""
+    """Extrae del fragmento los datos que identifican la fuente."""
     chunk = result.chunk
     return Source(
         number=number,

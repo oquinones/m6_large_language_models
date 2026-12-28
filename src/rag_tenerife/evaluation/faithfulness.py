@@ -1,8 +1,8 @@
-"""Fidelidad de las respuestas: un modelo juez las contrasta con la guía.
+"""Evaluación de la fidelidad de las respuestas a la guía.
 
-El juez divide cada respuesta en afirmaciones y dice cuáles respaldan los
-fragmentos que recibió el chat. No mide si faltan datos ni si la búsqueda ha
-traído los fragmentos adecuados.
+El modelo que actúa como juez divide cada respuesta en afirmaciones e indica
+cuáles están respaldadas por los fragmentos que recibió el asistente. No evalúa
+si faltan datos ni si se recuperaron los fragmentos adecuados.
 """
 
 from collections.abc import Sequence
@@ -26,7 +26,7 @@ from rag_tenerife.evaluation.dataset import (
 )
 from rag_tenerife.retrieval.models import SearchResult
 
-# El veredicto ocupa más que una respuesta del chat.
+# El dictamen del juez requiere más tokens que una respuesta del asistente.
 _JUDGE_MAX_TOKENS = 2500
 
 JUDGE_PROMPT = """\
@@ -73,10 +73,10 @@ class Judgement(BaseModel):
 
 @dataclass(frozen=True)
 class FaithfulnessResult:
-    """Respuesta del chat a una pregunta y lo que dice el juez.
+    """Respuesta del asistente y dictamen del juez.
 
-    ``claims`` es ``None`` si no se ha podido responder o juzgar; el motivo
-    está en ``error``.
+    Si falla la generación o la evaluación de la respuesta, ``claims`` toma el
+    valor ``None`` y ``error`` contiene el motivo.
     """
 
     question: FaithfulnessQuestion
@@ -88,7 +88,7 @@ class FaithfulnessResult:
 
 @dataclass(frozen=True)
 class ControlResult:
-    """Lo que dice el juez de una respuesta preparada."""
+    """Dictamen del juez sobre una respuesta de control."""
 
     control: JudgeControl
     claims: tuple[Claim, ...] | None
@@ -98,10 +98,10 @@ class ControlResult:
 
 
 def create_judge(settings: Settings) -> BaseChatModel:
-    """Modelo juez: el mismo del chat, con temperatura 0.
+    """Crea el juez con el mismo modelo del asistente y una temperatura de 0.
 
-    Lanza:
-        ConfigurationError: No hay clave de la API.
+    Excepciones:
+        ConfigurationError: Falta la clave de API.
     """
     return create_llm(
         settings.model_copy(
@@ -119,10 +119,10 @@ def judge_answer(
     answer: str,
     results: Sequence[SearchResult],
 ) -> tuple[Claim, ...]:
-    """Pide al juez las afirmaciones de una respuesta y su respaldo.
+    """Solicita al juez que identifique las afirmaciones y evalúe su respaldo.
 
-    Lanza:
-        ChatError: La llamada falla o no devuelve un veredicto.
+    Excepciones:
+        ChatError: La llamada falla o no devuelve un dictamen.
     """
     fragments = "\n\n".join(
         f"[{number}]\n{result.chunk.text}"
@@ -140,7 +140,8 @@ def judge_answer(
         structured: Any = judge.with_structured_output(Judgement)
         judgement = structured.invoke(messages)
     except Exception as error:
-        # Solo el tipo y sin encadenar: el mensaje puede repetir la clave.
+        # Se conserva solo el tipo de error para evitar que la traza exponga la
+        # clave.
         raise ChatError(
             f"El juez no ha dado un veredicto ({type(error).__name__})."
         ) from None
@@ -158,14 +159,15 @@ def evaluate_faithfulness(
     retriever: Retriever,
     token_counter: TokenCounter | None = None,
 ) -> list[FaithfulnessResult]:
-    """Responde cada pregunta con el chat, sin historial, y la juzga.
+    """Evalúa cada respuesta en una conversación sin historial.
 
-    Los fallos del chat o del juez quedan en ``error`` y no detienen el resto.
+    Los fallos del asistente o del juez se registran en ``error`` y la
+    evaluación continúa con las demás preguntas.
     """
     found: list[SearchResult] = []
 
     def recording_retriever(query: str) -> list[SearchResult]:
-        """Busca y guarda lo que recibirá el modelo."""
+        """Recupera y guarda los fragmentos que recibirá el modelo."""
         found[:] = retriever(query)
         return list(found)
 
@@ -198,7 +200,7 @@ def evaluate_controls(
     judge: BaseChatModel,
     retriever: Retriever,
 ) -> list[ControlResult]:
-    """Juzga las respuestas preparadas, para probar al juez."""
+    """Comprueba el desempeño del juez con las respuestas de control."""
     outcomes = []
     for control in controls:
         claims, message, found = None, None, ()
@@ -216,7 +218,10 @@ def evaluate_controls(
 def faithfulness_table(
     outcomes: Sequence[FaithfulnessResult],
 ) -> pd.DataFrame:
-    """Una fila por pregunta: afirmaciones, sin respaldo y citas."""
+    """Resume los recuentos de afirmaciones y citas por pregunta.
+
+    Incluye el número de afirmaciones que carecen de respaldo.
+    """
     rows = []
     for outcome in outcomes:
         claims = outcome.claims
@@ -236,7 +241,7 @@ def faithfulness_table(
                 "Error": outcome.error or "",
             }
         )
-    # Con las columnas fijas, sin preguntas queda una tabla vacía.
+    # Las columnas se conservan aunque la tabla no contenga preguntas.
     columns = [
         "Id",
         "Tipo",
@@ -248,12 +253,12 @@ def faithfulness_table(
     ]
     table = pd.DataFrame(rows, columns=columns)
     counts = ["Fuentes citadas", "Afirmaciones", "Sin respaldo"]
-    # Enteros que admiten huecos cuando algo ha fallado.
+    # Los enteros admiten valores ausentes en caso de error.
     return table.astype(dict.fromkeys(counts, "Int64"))
 
 
 def control_table(outcomes: Sequence[ControlResult]) -> pd.DataFrame:
-    """Una fila por control, con lo que el juez ha marcado sin respaldo."""
+    """Enumera por control las afirmaciones sin respaldo según el juez."""
     return pd.DataFrame(
         [
             {

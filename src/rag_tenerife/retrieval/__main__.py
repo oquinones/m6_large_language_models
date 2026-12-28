@@ -15,7 +15,7 @@ logger = logging.getLogger("rag_tenerife.retrieval")
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Ejecuta la orden pedida y devuelve el código de salida."""
+    """Ejecuta el comando solicitado y devuelve el código de salida."""
     arguments = _parse_arguments(argv)
     settings = get_settings()
     setup_logging(settings.log_level, settings.logs_dir)
@@ -40,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _parse_arguments(argv: list[str] | None) -> argparse.Namespace:
-    """Lee la orden y sus opciones de la línea de comandos."""
+    """Lee el comando y sus opciones desde la terminal."""
     parser = argparse.ArgumentParser(
         prog="python -m rag_tenerife.retrieval",
         description="Índice de búsqueda de la guía de Tenerife.",
@@ -64,7 +64,7 @@ def _parse_arguments(argv: list[str] | None) -> argparse.Namespace:
 
 
 def _index(settings: Settings) -> None:
-    """Indexa y registra un resumen."""
+    """Crea el índice y registra un resumen de la operación."""
     summary = index_chunks(settings)
     logger.info(
         "Indexación terminada: %d fragmentos en la colección %r.",

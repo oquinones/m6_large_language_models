@@ -12,8 +12,8 @@ from rag_tenerife.core.exceptions import ConfigurationError, RetrievalError
 
 SPARSE_MODEL_NAME = "Qdrant/bm25"
 SPARSE_LANGUAGE = "spanish"
-# Espera máxima de cada petición a OpenAI. Sin fijarla no hay límite y la
-# búsqueda espera con el índice local bloqueado para las demás sesiones.
+# El tiempo de espera máximo por solicitud a OpenAI evita que una búsqueda
+# bloquee indefinidamente el índice local para las demás sesiones.
 REQUEST_TIMEOUT_SECONDS = 15
 
 logger = logging.getLogger(__name__)
@@ -22,8 +22,8 @@ logger = logging.getLogger(__name__)
 def create_dense_embeddings(settings: Settings) -> Embeddings:
     """Devuelve el cliente de embeddings de OpenAI.
 
-    Lanza:
-        ConfigurationError: No hay clave de la API.
+    Excepciones:
+        ConfigurationError: Falta la clave de API.
     """
     if settings.openai_api_key is None:
         raise ConfigurationError(
@@ -41,11 +41,11 @@ def create_dense_embeddings(settings: Settings) -> Embeddings:
 def create_sparse_embeddings() -> SparseEmbeddings:
     """Devuelve el modelo BM25 en español.
 
-    La primera vez descarga sus ficheros (lista de palabras vacías) de
-    Hugging Face y los guarda en la caché de fastembed.
+    En el primer uso, descarga de Hugging Face la lista de palabras vacías y la
+    guarda en la caché de fastembed.
 
-    Lanza:
-        RetrievalError: El modelo no se puede descargar o cargar.
+    Excepciones:
+        RetrievalError: No se puede descargar o cargar el modelo.
     """
     logger.info(
         "Cargando el modelo %s (la primera vez se descarga).",

@@ -1,4 +1,4 @@
-"""Ingesta de la guía: texto, enlaces e imágenes en fragmentos por lugar."""
+"""Ingesta de la guía turística y organización del contenido por lugar."""
 
 from rag_tenerife.ingestion.models import (
     Chunk,

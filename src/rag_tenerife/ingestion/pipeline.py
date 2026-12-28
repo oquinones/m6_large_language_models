@@ -1,4 +1,4 @@
-"""Convierte la guía en ``chunks.jsonl`` y sus ficheros de imagen."""
+"""Genera ``chunks.jsonl`` y los archivos de imagen a partir de la guía."""
 
 import json
 import logging
@@ -20,7 +20,8 @@ from rag_tenerife.ingestion.structure import check_outline, load_structure
 
 CHUNKS_FILE_NAME = "chunks.jsonl"
 EXCLUDED_KEY = "excluded_sha256"
-# Nombres que la ingesta da a las imágenes; otros ficheros nunca se borran.
+# Solo se eliminan archivos cuyos nombres siguen el patrón de las imágenes
+# generadas durante la ingesta.
 _GENERATED_IMAGE = re.compile(
     r"p\d{2,}_\d+\.(?:png|jpe?g|jpx|jb2|jxr|tiff?|bmp|gif)"
 )
@@ -29,25 +30,26 @@ logger = logging.getLogger(__name__)
 
 
 def run_ingestion(settings: Settings) -> IngestionSummary:
-    """Extrae, fragmenta y guarda la guía.
+    """Extrae, divide y guarda el contenido de la guía.
 
-    Si junto al PDF hay un fichero ``<nombre del PDF>.sections.yaml``, las
-    zonas y los lugares encontrados deben ser exactamente los que enumera.
+    Si el archivo ``<nombre del PDF>.sections.yaml`` se encuentra junto al PDF,
+    las zonas y los lugares detectados deben coincidir exactamente con los que
+    enumera.
 
-    La salida se genera en una carpeta temporal y solo después se mueve a su
-    destino. Un fallo al generarla o moverla deja la anterior como estaba.
+    Los resultados se generan en un directorio temporal y luego se trasladan a
+    su destino. Si alguna etapa falla, se conservan los resultados anteriores.
 
     Argumentos:
         settings: Rutas y parámetros de fragmentación.
 
     Devuelve:
-        Número de fragmentos y de imágenes, y los lugares encontrados.
+        Número de fragmentos, número de imágenes y lista de lugares detectados.
 
-    Lanza:
-        IngestionError: El PDF no se puede leer, no tiene ninguna sección o
-            no tiene la estructura esperada, o no se puede escribir la salida.
-        ConfigurationError: La lista de imágenes excluidas o el fichero con
-            la estructura esperada no es válido.
+    Excepciones:
+        IngestionError: No se puede leer el PDF, identificar secciones, validar
+            la estructura o guardar los resultados.
+        ConfigurationError: La lista de imágenes excluidas o el archivo de
+            estructura contiene errores.
     """
     excluded = load_excluded_images(settings.excluded_images_path)
     structure_path = settings.pdf_path.with_name(
@@ -82,16 +84,17 @@ def run_ingestion(settings: Settings) -> IngestionSummary:
 
 
 def load_excluded_images(path: Path) -> frozenset[str]:
-    """Devuelve los SHA-256 de las imágenes que hay que descartar.
+    """Devuelve las huellas SHA-256 de las imágenes que se deben excluir.
 
     Argumentos:
-        path: Fichero YAML con una lista bajo ``excluded_sha256``.
+        path: Archivo YAML con una lista en la clave ``excluded_sha256``.
 
     Devuelve:
-        Huellas en minúsculas; ninguna si el fichero no existe.
+        Huellas en minúsculas o un conjunto vacío si el archivo no existe.
 
-    Lanza:
-        ConfigurationError: El fichero no se puede leer o tiene otra forma.
+    Excepciones:
+        ConfigurationError: No se puede leer el archivo o su estructura es
+            incorrecta.
     """
     if not path.exists():
         logger.warning("No existe la lista de imágenes excluidas: %s", path)
@@ -121,10 +124,10 @@ def _save_output(
 ) -> None:
     """Genera la salida en una carpeta temporal y la mueve a su destino.
 
-    Las imágenes obsoletas se borran solo cuando la nueva salida ya está en
-    su sitio.
+    Las imágenes obsoletas se borran solo cuando la nueva salida se encuentra
+    en el directorio de destino.
 
-    Lanza:
+    Excepciones:
         IngestionError: La salida no se puede escribir o mover a su destino.
     """
     folder = processed_dir / IMAGES_DIR_NAME
@@ -156,21 +159,22 @@ def _save_output(
 def _replace_files(
     processed_dir: Path, moves: list[tuple[Path, Path]]
 ) -> None:
-    """Mueve cada fichero nuevo sobre su destino, todos o ninguno.
+    """Traslada todos los archivos nuevos a sus destinos en una sola operación.
 
-    Primero se copian los ficheros que se van a sobrescribir. Si un
-    movimiento falla, los destinos ya reemplazados recuperan su contenido
-    anterior y los que no existían se eliminan.
+    Antes de sobrescribir los archivos, se crean copias de seguridad. Si falla
+    el traslado, se intenta restaurar el contenido anterior y eliminar los
+    archivos nuevos que no existían previamente.
 
     Argumentos:
-        processed_dir: Carpeta donde se hacen las copias.
-        moves: Pares de fichero nuevo y destino. Los nombres de destino deben
-            ser únicos.
+        processed_dir: Directorio de las copias de seguridad.
+        moves: Pares de archivos de origen y destino. Cada destino debe ser
+            único.
 
-    Lanza:
-        OSError: No se puede copiar o mover un fichero; no ha cambiado nada.
-        IngestionError: Un movimiento ha fallado y no se ha podido restaurar
-            la salida anterior; las copias se conservan.
+    Excepciones:
+        OSError: No se pudo copiar o trasladar un archivo. Se conserva el
+            estado anterior.
+        IngestionError: Falló el traslado y no se pudieron restaurar los
+            resultados anteriores. Se conservan las copias de seguridad.
     """
     backup = Path(tempfile.mkdtemp(prefix=".backup-", dir=processed_dir))
     try:
@@ -180,9 +184,10 @@ def _replace_files(
         for source, target in moves:
             source.replace(target)
     except BaseException as error:
-        # También ante interrupciones: no debe quedar una salida a medias.
-        # Lo sustituido se deduce del disco, porque una interrupción puede
-        # llegar justo después de mover un fichero y antes de anotarlo.
+        # Para evitar resultados parciales tras una interrupción, se comprueba
+        # en el disco qué archivos se sustituyeron. La interrupción podría
+        # ocurrir entre el traslado de un archivo y el registro de la
+        # operación.
         replaced = [target for source, target in moves if not source.exists()]
         failed = _restore_files(replaced, backup)
         if failed:
@@ -198,7 +203,7 @@ def _replace_files(
 
 
 def _restore_files(replaced: list[Path], backup: Path) -> list[Path]:
-    """Deshace los reemplazos y devuelve los que no se han podido deshacer."""
+    """Revierte los cambios e identifica los que no se pudieron deshacer."""
     failed = []
     for target in replaced:
         previous = backup / target.name
@@ -213,7 +218,7 @@ def _restore_files(replaced: list[Path], backup: Path) -> list[Path]:
 
 
 def _remove_backup(backup: Path) -> None:
-    """Borra las copias de la salida anterior; fallar no es un error."""
+    """Elimina las copias anteriores sin propagar errores."""
     try:
         shutil.rmtree(backup)
     except OSError as error:
@@ -223,7 +228,7 @@ def _remove_backup(backup: Path) -> None:
 
 
 def _write_chunks(path: Path, chunks: list[Chunk]) -> None:
-    """Escribe el fichero de fragmentos, un objeto JSON por línea."""
+    """Escribe el archivo de fragmentos, un objeto JSON por línea."""
     lines = [json.dumps(asdict(c), ensure_ascii=False) for c in chunks]
     path.write_text(
         "".join(f"{line}\n" for line in lines), encoding="utf-8", newline="\n"
@@ -231,9 +236,10 @@ def _write_chunks(path: Path, chunks: list[Chunk]) -> None:
 
 
 def _delete_stale_images(folder: Path, images: list[ImageItem]) -> None:
-    """Borra las imágenes de ejecuciones anteriores que ya no se generan.
+    """Elimina las imágenes que la última ejecución dejó de generar.
 
-    La nueva salida ya está en su sitio, así que los fallos solo se registran.
+    Como los resultados nuevos ya están disponibles, los errores de eliminación
+    solo se registran.
     """
     current = {image.name for image in images}
     try:

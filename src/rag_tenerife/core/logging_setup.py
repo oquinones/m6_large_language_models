@@ -1,4 +1,4 @@
-"""Configuración del registro de eventos en consola y en fichero."""
+"""Configuración del registro de eventos en la consola y en un archivo."""
 
 import logging
 from pathlib import Path
@@ -6,21 +6,23 @@ from pathlib import Path
 LOG_FILE_NAME = "rag_tenerife.log"
 LOG_FORMAT = "%(asctime)s %(levelname)s [%(name)s] %(message)s"
 
-# Marca los manejadores añadidos aquí, para no tocar los demás.
+# Se identifican los manejadores añadidos aquí para conservar intactos los
+# demás.
 _HANDLER_MARK = "_rag_tenerife_handler"
-# En DEBUG escriben las peticiones a OpenAI, con sus cabeceras y su contenido.
+# En el nivel DEBUG, estos componentes registran las solicitudes a OpenAI,
+# incluidos los encabezados y el contenido.
 _HTTP_LOGGERS = ("httpcore", "httpcore2", "httpx", "openai")
 
 
 def setup_logging(level: str | int, logs_dir: str | Path) -> None:
-    """Envía el registrador raíz a la consola y a un fichero.
+    """Configura el registro principal en la consola y en un archivo.
 
-    Una nueva llamada sustituye los manejadores añadidos por la anterior, así
-    que los registros nunca se duplican.
+    Cada llamada sustituye los manejadores que añadió la anterior para evitar
+    que se dupliquen las entradas.
 
     Argumentos:
-        level: Nombre del nivel de registro (en mayúsculas) o su número.
-        logs_dir: Carpeta del fichero de registro; se crea si no existe.
+        level: Nombre del nivel de registro en mayúsculas o su valor numérico.
+        logs_dir: Directorio del archivo de registro. Se crea si no existe.
     """
     root = logging.getLogger()
     root.setLevel(level)

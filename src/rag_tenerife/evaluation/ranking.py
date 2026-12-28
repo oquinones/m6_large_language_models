@@ -1,4 +1,4 @@
-"""Compara los modos de búsqueda sobre las preguntas fijas."""
+"""Compara los modos de búsqueda con las mismas preguntas de evaluación."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -20,7 +20,7 @@ from rag_tenerife.evaluation.metrics import (
 from rag_tenerife.ingestion.models import Chunk
 from rag_tenerife.retrieval.models import SearchMode, SearchResult
 
-# Recibe la pregunta y el modo y devuelve ``k`` fragmentos como mucho.
+# Recibe la pregunta y el modo de búsqueda y devuelve hasta ``k`` fragmentos.
 type ModeRetriever = Callable[[str, SearchMode], list[SearchResult]]
 
 MODE_LABELS = {
@@ -34,14 +34,14 @@ CATEGORY_LABELS = {
     Category.TERMS: "términos",
     Category.FACTS: "datos",
 }
-# Cortes del acierto además de ``k``.
+# Umbrales adicionales a ``k`` para calcular la tasa de aciertos.
 _HIT_CUTOFFS = (1, 3)
 _QUESTION_COLUMNS = ["Id", "Categoría", "Pregunta"]
 
 
 @dataclass(frozen=True)
 class QuestionResult:
-    """Lo que ha recuperado un modo para una pregunta."""
+    """Resultados de un modo de búsqueda para una pregunta concreta."""
 
     question: RetrievalQuestion
     mode: SearchMode
@@ -58,21 +58,21 @@ def evaluate_retrieval(
     k: int,
     allow_missing: bool = False,
 ) -> list[QuestionResult]:
-    """Busca cada pregunta con los tres modos y calcula sus métricas.
+    """Evalúa cada pregunta con los tres modos de búsqueda.
 
-    Las métricas son el acierto en 1, 3 y ``k`` (los cortes menores o iguales
-    que ``k``), el recíproco de la posición (su media es el MRR) y el recall
-    en ``k``.
+    Calcula la tasa de aciertos en 1, 3 y ``k`` para los umbrales que no
+    superan ``k``. También calcula el inverso de la posición del primer
+    fragmento relevante, cuya media es el MRR, y el recall en ``k``.
 
-    Con ``allow_missing``, un dato cuya cita no está entera en ningún
-    fragmento cuenta como no recuperado, en vez de ser un error.
+    Si se activa ``allow_missing``, los datos cuya cita no aparece completa en
+    ningún fragmento se contabilizan como no recuperados.
 
-    Lanza:
-        EvaluationError: Un dato esperado no está en los fragmentos y no se
-            admite que falte.
+    Excepciones:
+        EvaluationError: Falta un dato esperado y la configuración exige que
+            esté presente.
     """
     cutoffs = sorted({cut for cut in (*_HIT_CUTOFFS, k) if cut <= k})
-    # Se resuelven antes de buscar: un dato mal escrito no gasta llamadas.
+    # La validación previa evita realizar llamadas si un dato está mal escrito.
     groups_of = evidence_groups if allow_missing else relevant_groups
     expected = [groups_of(question, chunks) for question in questions]
     results = []
@@ -100,7 +100,7 @@ def evaluate_retrieval(
 
 
 def results_table(results: Sequence[QuestionResult]) -> pd.DataFrame:
-    """Una fila por pregunta y modo, con sus métricas."""
+    """Genera una fila de métricas por pregunta y modo de búsqueda."""
     return pd.DataFrame(
         [
             {
@@ -118,9 +118,10 @@ def results_table(results: Sequence[QuestionResult]) -> pd.DataFrame:
 def summarize(
     table: pd.DataFrame, *, by_category: bool = False
 ) -> pd.DataFrame:
-    """Media de cada métrica por modo, global o por categoría y modo.
+    """Calcula las medias globales o por categoría para cada modo.
 
-    Con ``by_category``, la columna ``Preguntas`` da el tamaño de cada grupo.
+    Con ``by_category``, la columna ``Preguntas`` indica el tamaño de cada
+    grupo.
     """
     keys = ["Categoría", "Modo"] if by_category else ["Modo"]
     labels = {*_QUESTION_COLUMNS, "Modo"}
@@ -132,10 +133,10 @@ def summarize(
 
 
 def failure_table(results: Sequence[QuestionResult]) -> pd.DataFrame:
-    """Preguntas en las que algún modo no pone primero un fragmento relevante.
+    """Identifica las preguntas sin acierto en el primer puesto en algún modo.
 
-    Cada columna de modo da la posición del primer relevante, o «fuera» si no
-    está entre los recuperados.
+    La columna de cada modo indica la posición del primer fragmento relevante o
+    muestra «fuera» si no se recuperó ninguno.
     """
     rows: dict[str, dict[str, str]] = {}
     failed: set[str] = set()
@@ -163,9 +164,10 @@ def failure_table(results: Sequence[QuestionResult]) -> pd.DataFrame:
 def compare_modes(
     results: Sequence[QuestionResult], mode: SearchMode, other: SearchMode
 ) -> dict[str, list[str]]:
-    """Preguntas en las que ``mode`` queda mejor, igual o peor que ``other``.
+    """Compara los resultados de ``mode`` y ``other`` por pregunta.
 
-    Se compara la posición del primer fragmento relevante.
+    Indica si la posición del primer fragmento relevante mejora, se mantiene o
+    empeora.
     """
     ranks = {
         (result.question.id, result.mode): (

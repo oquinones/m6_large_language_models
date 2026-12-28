@@ -1,29 +1,36 @@
-# Preguntas fijas de la evaluación. Las preguntas se escribieron leyendo la guía
-# y antes de ejecutar la evaluación, y su texto no ha cambiado.
+# Las preguntas se redactaron a partir de la guía antes de ejecutar la evaluación. 
 #
-# Las etiquetas (``evidence``) SÍ se ajustaron después de ver resultados, tras
-# una revisión posterior de las 40 con un mismo criterio: es relevante el
-# fragmento que aporta información que responde a la pregunta; nombrar el sitio
-# sin responder no basta. Cambios:
-#   L01  cuenta también el fragmento en el que sigue la ruta.
-#   L10  cuenta también el fragmento en el que sigue el recorrido.
-#   P07  se admiten además los delfines y ballenas de Los Gigantes y el
-#        Mariposario del Drago.
-#   T09  deja de contar el fragmento que solo nombra la playa.
-# Las cifras de antes y después están en el apartado 9.1 del notebook.
+# Tras conocer los resultados, se revisaron las etiquetas de relevancia
+# (``evidence``) de las 40 preguntas con un criterio común. Un fragmento debe
+# aportar información que permita responder a la pregunta. La mera mención
+# del lugar es insuficiente. Se realizaron los siguientes ajustes.
 #
-# retrieval: cada pregunta declara su lugar y uno o varios datos (``evidence``)
-#   copiados literalmente del texto de la guía. Un dato de otro lugar se escribe
-#   como ``{place, text}``. Son relevantes los fragmentos del lugar del dato que
-#   lo contienen. La carga falla si un dato no aparece.
-#   Categorías:
-#     lugar      la pregunta nombra el lugar.
-#     parafrasis describe lo que se busca sin nombrarlo.
-#     terminos   usa un nombre propio o término tal como está en la guía.
-#     datos      pide un dato concreto (cifra, condición, color, día).
-# faithfulness: preguntas que responde el chat y revisa un juez.
-# judge_controls: respuestas preparadas para probar al juez; unas llevan un fallo
-#   puesto a propósito, que debe detectar, y otra es fiel y debe aprobarla.
+#   L01  Se incluyó el fragmento en el que continúa la ruta.
+#   L10  Se incluyó el fragmento en el que continúa el recorrido.
+#   P07  Se aceptaron las referencias a los delfines y las ballenas de
+#        Los Gigantes y al Mariposario del Drago.
+#   T09  Se excluyó el fragmento que solo menciona la playa.
+#
+# El apartado 9.1 del notebook compara los resultados antes y después del ajuste.
+#
+# retrieval
+#   Cada pregunta indica el lugar y uno o varios datos (``evidence``)
+#   transcritos literalmente de la guía. Los datos de otro lugar se expresan
+#   como ``{place, text}``. Un fragmento es relevante si contiene el dato y
+#   pertenece al lugar correspondiente. Si falta un dato, la carga falla.
+#
+#   Categorías
+#     lugar       La pregunta menciona el lugar por su nombre.
+#     parafrasis  Describe el lugar sin nombrarlo.
+#     terminos    Utiliza un nombre propio o un término tal como figura en la guía.
+#     datos       Solicita un dato concreto, como una cifra, condición, color o día.
+#
+# faithfulness
+#   El asistente responde a las preguntas y un juez evalúa las respuestas.
+#
+# judge_controls
+#   El juez debe detectar los errores introducidos deliberadamente en las
+#   respuestas de control y aceptar la respuesta fiel a la guía.
 
 retrieval:
   # Con el nombre del lugar.

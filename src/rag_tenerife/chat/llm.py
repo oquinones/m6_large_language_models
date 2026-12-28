@@ -1,4 +1,4 @@
-"""Modelo de lenguaje: creación, llamada y estado de sus respuestas."""
+"""Creación del modelo de lenguaje, consultas y estado de las respuestas."""
 
 import json
 from collections.abc import Generator, Sequence
@@ -17,16 +17,16 @@ from langchain_openai import ChatOpenAI
 from rag_tenerife.core.config import Settings
 from rag_tenerife.core.exceptions import ChatError, ConfigurationError
 
-# Espera máxima de cada petición. Sin fijarla no hay límite y una conexión
-# colgada dejaría la respuesta esperando para siempre.
+# El tiempo de espera máximo por solicitud evita que una conexión bloqueada
+# retrase la respuesta indefinidamente.
 REQUEST_TIMEOUT_SECONDS = 60
 
 
 def create_llm(settings: Settings) -> BaseChatModel:
     """Devuelve el modelo de chat de OpenAI con los parámetros configurados.
 
-    Lanza:
-        ConfigurationError: No hay clave de la API.
+    Excepciones:
+        ConfigurationError: Falta la clave de API.
     """
     if settings.openai_api_key is None:
         raise ConfigurationError(
@@ -46,7 +46,7 @@ def create_llm(settings: Settings) -> BaseChatModel:
 def bind_tools(
     llm: BaseChatModel, tools: Sequence[dict[str, Any]]
 ) -> Any | None:
-    """Devuelve el modelo con las herramientas, o ``None`` si no las admite."""
+    """Devuelve el modelo con las herramientas o ``None`` si no las admite."""
     bind = getattr(llm, "bind_tools", None)
     if bind is None:
         return None
@@ -57,31 +57,32 @@ def bind_tools(
 
 
 def invoke_llm(llm: BaseChatModel, messages: list[BaseMessage]) -> AIMessage:
-    """Pide una respuesta al modelo.
+    """Solicita una respuesta al modelo.
 
-    Lanza:
-        ChatError: La llamada falla.
+    Excepciones:
+        ChatError: La llamada al modelo falla.
     """
     try:
         return llm.invoke(messages)
     except Exception as error:
-        # Solo el tipo y sin encadenar: el mensaje de OpenAI puede repetir
-        # parte de la clave y saldría en la traza.
+        # Solo se registra el tipo de error, sin encadenar la excepción
+        # original. El mensaje de OpenAI podría exponer parte de la clave en la
+        # traza.
         raise _model_error(type(error).__name__) from None
 
 
 def stream_llm(
     llm: BaseChatModel, messages: list[BaseMessage]
 ) -> Generator[str, None, AIMessage]:
-    """Pide una respuesta al modelo y la entrega según llega.
+    """Entrega la respuesta a medida que el modelo la genera.
 
-    Genera los trozos de texto no vacíos y, al terminar, devuelve como valor
-    del generador (el de ``yield from``) el mensaje completo, con sus llamadas
-    a herramientas y sus metadatos.
+    El generador produce los fragmentos de texto no vacíos. Al finalizar,
+    devuelve el mensaje completo, incluidas las llamadas a herramientas y los
+    metadatos. Este valor se obtiene mediante ``yield from``.
 
-    Lanza:
-        ChatError: La llamada falla, también a mitad de la respuesta, o no
-            llega nada.
+    Excepciones:
+        ChatError: La llamada falla antes de la transmisión o durante ella, o
+            el modelo no devuelve ningún contenido.
     """
     total = None
     try:
@@ -91,7 +92,7 @@ def stream_llm(
                 yield text
         reply = None if total is None else _to_message(total)
     except Exception as error:
-        # Como en ``invoke_llm``.
+        # Se protege la clave del mismo modo que en ``invoke_llm``.
         raise _model_error(type(error).__name__) from None
     if reply is None:
         raise _model_error("respuesta vacía")
@@ -99,7 +100,7 @@ def stream_llm(
 
 
 def is_truncated(message: AIMessage) -> bool:
-    """Indica si la respuesta se cortó al llegar al máximo de tokens."""
+    """Indica si el límite de tokens interrumpió la respuesta."""
     metadata = message.response_metadata
     # La API Responses usa ``incomplete_details`` en vez de ``finish_reason``.
     details = metadata.get("incomplete_details") or {}
@@ -110,14 +111,14 @@ def is_truncated(message: AIMessage) -> bool:
 
 
 def _to_message(total: AIMessage) -> AIMessage:
-    """Mensaje completo a partir de la suma de los trozos.
+    """Reconstruye el mensaje completo a partir de los fragmentos recibidos.
 
-    LangChain lee los argumentos de los trozos como JSON parcial y completa
-    los que llegan mal formados o cortados. Se interpretan de nuevo como en
-    una respuesta sin transmisión, para que las llamadas se traten igual.
+    LangChain interpreta los argumentos de cada fragmento como JSON parcial y
+    completa los que llegan incompletos o con errores de formato. Para procesar
+    todas las llamadas de manera uniforme, los argumentos se vuelven a
+    interpretar como en una respuesta sin transmisión progresiva.
 
-    Un modelo sin transmisión entrega el mensaje ya completo, que se devuelve
-    tal cual.
+    Si el modelo entrega el mensaje completo, se devuelve sin cambios.
     """
     if not isinstance(total, AIMessageChunk):
         return total
@@ -145,7 +146,7 @@ def _to_message(total: AIMessage) -> AIMessage:
 
 
 def _model_error(cause: str) -> ChatError:
-    """Error de una llamada al modelo que no ha dado respuesta."""
+    """Error de una llamada al modelo que no produjo ninguna respuesta."""
     return ChatError(
         f"No se ha podido obtener respuesta del modelo ({cause}). Revisa la "
         "clave, el modelo (LLM_MODEL), la conexión y la cuota de OpenAI."

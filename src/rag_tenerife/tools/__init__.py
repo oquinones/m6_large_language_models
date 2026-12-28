@@ -1,4 +1,4 @@
-"""Herramientas que el modelo puede llamar."""
+"""Herramientas que puede invocar el modelo."""
 
 from rag_tenerife.tools.registry import (
     GET_WEATHER_TOOL,

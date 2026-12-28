@@ -1,4 +1,4 @@
-"""Preguntas fijas de la evaluación y fragmentos relevantes de cada una."""
+"""Preguntas de evaluación y fragmentos relevantes para cada una."""
 
 from collections.abc import Sequence
 from enum import StrEnum
@@ -21,11 +21,11 @@ DATASET_PATH = Path(__file__).with_name("questions.yaml")
 
 
 class EvaluationError(RagTenerifeError):
-    """Las preguntas de evaluación no son válidas o no casan con la guía."""
+    """Las preguntas de evaluación son inválidas o no coinciden con la guía."""
 
 
 class Category(StrEnum):
-    """Forma de preguntar en las pruebas de recuperación."""
+    """Categoría de la pregunta según su formulación."""
 
     PLACE = "lugar"
     PARAPHRASE = "parafrasis"
@@ -34,7 +34,7 @@ class Category(StrEnum):
 
 
 class QuestionKind(StrEnum):
-    """Lo que pone a prueba una pregunta de fidelidad."""
+    """Aspecto de la fidelidad que evalúa la pregunta."""
 
     ANSWERABLE = "answerable"
     UNANSWERABLE = "unanswerable"
@@ -42,29 +42,30 @@ class QuestionKind(StrEnum):
 
 
 class _Entry(BaseModel):
-    """Base de las entradas del fichero: sin campos desconocidos."""
+    """Modelo base que rechaza los campos desconocidos del archivo."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-# Cita literal de la guía; vacía o en blanco estaría en cualquier fragmento.
+# La cita debe contener texto. Una cadena vacía coincidiría con cualquier
+# fragmento.
 Quote = Annotated[str, Field(pattern=r"\S")]
 
 
 class PlacedQuote(_Entry):
-    """Dato que está en un lugar distinto del principal de la pregunta."""
+    """Dato asociado a un lugar distinto del principal de la pregunta."""
 
     place: str
     text: Quote
 
 
 class RetrievalQuestion(_Entry):
-    """Pregunta con los datos que deben aparecer en lo recuperado.
+    """Pregunta y datos que se espera recuperar.
 
     Atributos:
-        place: Lugar principal de la guía en el que está la respuesta.
-        evidence: Textos literales de la guía; cada uno es un dato esperado.
-            Los de otro lugar indican también cuál.
+        place: Lugar principal de la guía que contiene la respuesta.
+        evidence: Pasajes literales de la guía. Cada uno representa un dato
+            esperado e identifica el lugar si difiere del principal.
     """
 
     id: str
@@ -75,7 +76,7 @@ class RetrievalQuestion(_Entry):
 
 
 class FaithfulnessQuestion(_Entry):
-    """Pregunta que responde el chat y cuyo resultado revisa el juez."""
+    """Pregunta cuya respuesta genera el asistente y evalúa el juez."""
 
     id: str
     kind: QuestionKind
@@ -84,10 +85,11 @@ class FaithfulnessQuestion(_Entry):
 
 
 class JudgeControl(_Entry):
-    """Respuesta preparada para probar al juez.
+    """Respuesta de control para evaluar al juez.
 
     Atributos:
-        planted: Fallo puesto a propósito, o que no tiene ninguno.
+        planted: Tipo de error introducido deliberadamente o indicación de que
+            la respuesta es fiel.
     """
 
     id: str
@@ -97,7 +99,7 @@ class JudgeControl(_Entry):
 
 
 class EvaluationDataset(_Entry):
-    """Contenido del fichero de preguntas."""
+    """Contenido del archivo de preguntas."""
 
     retrieval: tuple[RetrievalQuestion, ...] = Field(min_length=1)
     faithfulness: tuple[FaithfulnessQuestion, ...]
@@ -105,7 +107,7 @@ class EvaluationDataset(_Entry):
 
     @model_validator(mode="after")
     def _unique_ids(self) -> Self:
-        """Exige que ningún identificador se repita."""
+        """Comprueba que los identificadores sean únicos."""
         ids = [
             entry.id
             for group in (
@@ -123,8 +125,8 @@ class EvaluationDataset(_Entry):
 def load_dataset(path: Path = DATASET_PATH) -> EvaluationDataset:
     """Lee las preguntas de evaluación.
 
-    Lanza:
-        EvaluationError: El fichero no se puede leer o no es válido.
+    Excepciones:
+        EvaluationError: El archivo no se puede leer o no es válido.
     """
     try:
         content = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -142,7 +144,7 @@ def load_dataset(path: Path = DATASET_PATH) -> EvaluationDataset:
 def evidence_entries(
     question: RetrievalQuestion,
 ) -> tuple[tuple[str, str], ...]:
-    """Lugar y cita literal de cada dato esperado de una pregunta."""
+    """Devuelve el lugar y la cita literal de cada dato esperado."""
     return tuple(
         (entry.place, entry.text)
         if isinstance(entry, PlacedQuote)
@@ -154,11 +156,11 @@ def evidence_entries(
 def evidence_groups(
     question: RetrievalQuestion, chunks: Sequence[Chunk]
 ) -> tuple[frozenset[str], ...]:
-    """Fragmentos que contienen entera la cita de cada dato esperado.
+    """Identifica los fragmentos que contienen cada cita completa.
 
-    Devuelve un conjunto de identificadores por dato, vacío si ningún
-    fragmento del lugar contiene la cita. El encabezado de zona y lugar no
-    cuenta como texto.
+    Devuelve un conjunto de identificadores por dato. El conjunto queda vacío
+    si ningún fragmento del lugar contiene la cita completa. Se excluye del
+    análisis el encabezado de zona y lugar.
     """
     return tuple(
         frozenset(
@@ -173,14 +175,15 @@ def evidence_groups(
 def relevant_groups(
     question: RetrievalQuestion, chunks: Sequence[Chunk]
 ) -> tuple[frozenset[str], ...]:
-    """Fragmentos que contienen cada dato esperado de una pregunta.
+    """Identifica los fragmentos que contienen los datos esperados.
 
-    Devuelve un conjunto de identificadores por dato. Con el solapamiento, un
-    mismo dato puede estar en dos fragmentos y basta recuperar uno. El
-    encabezado de zona y lugar no cuenta como texto.
+    Devuelve un conjunto de identificadores por dato. Si el solapamiento hace
+    que un dato aparezca en dos fragmentos, basta con recuperar uno. Se excluye
+    del análisis el encabezado de zona y lugar.
 
-    Lanza:
-        EvaluationError: Algún dato no está en ningún fragmento del lugar.
+    Excepciones:
+        EvaluationError: Ningún fragmento del lugar contiene uno de los datos
+            esperados.
     """
     groups = evidence_groups(question, chunks)
     for (place, quote), found in zip(

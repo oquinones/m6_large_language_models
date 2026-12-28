@@ -17,18 +17,20 @@ _SENTENCE_END = (".", ":", "!", "?")
 
 
 def build_sections(items: list[Item]) -> list[Section]:
-    """Asigna cada línea, imagen y enlace al lugar vigente en ese punto.
+    """Asigna cada línea, imagen y enlace al lugar correspondiente.
 
-    Un lugar empieza en una viñeta de primer nivel seguida de texto en
-    negrita, y una zona en una línea en negrita y mayúsculas del tamaño del
-    cuerpo. Lo que precede a un lugar sin pertenecer a otro (el título de la
-    guía) se conserva al principio de ese lugar.
+    Una viñeta de primer nivel seguida de texto en negrita indica el inicio
+    de un lugar. Los encabezados de zona se escriben en mayúsculas y negrita,
+    con el mismo tamaño de letra que el cuerpo del texto. El contenido previo
+    que no pertenece a otro lugar, como el título de la guía, se conserva al
+    inicio de la sección.
 
     Argumentos:
         items: Elementos de la guía en orden de lectura.
 
     Devuelve:
-        Secciones en orden de lectura, ninguna si no hay encabezados de lugar.
+        Secciones en orden de lectura. Si no se detectan encabezados de lugar,
+        la lista queda vacía.
     """
     body_size = _body_size(items)
     sections: list[Section] = []
@@ -63,9 +65,9 @@ def build_sections(items: list[Item]) -> list[Section]:
 def find_outline(items: list[Item]) -> Outline:
     """Devuelve las zonas y los lugares reconocidos por sus encabezados.
 
-    Las zonas sin lugares se conservan, para poder detectar una línea tomada
-    por error como encabezado de zona. Los lugares anteriores a cualquier zona
-    pertenecen a una zona sin nombre.
+    Las zonas sin lugares se conservan para detectar las líneas que se
+    interpretaron por error como encabezados de zona. Los lugares anteriores a
+    cualquier zona pertenecen a una zona sin nombre.
 
     Argumentos:
         items: Elementos de la guía en orden de lectura.
@@ -129,7 +131,7 @@ class _SectionBuilder:
         self.previous: TextLine | None = None
 
     def add(self, item: Item) -> None:
-        """Añade un elemento al final actual de la sección."""
+        """Añade un elemento al final de la sección."""
         section = self.section
         if isinstance(item, ImageItem):
             section.images.append((len(section.text), item.name, item.page))
@@ -153,7 +155,7 @@ class _SectionBuilder:
         self.previous = line
 
     def _add_link(self, link: LinkSpan) -> None:
-        """Añade un enlace, uniendo los trozos del partido en dos líneas."""
+        """Añade un enlace y une sus partes si ocupa dos líneas."""
         links = self.section.links
         if (
             links
@@ -164,10 +166,11 @@ class _SectionBuilder:
         links.append(link)
 
     def _continues(self, line: TextLine) -> bool:
-        """Indica si ``line`` pertenece al párrafo de la línea anterior.
+        """Indica si ``line`` continúa el párrafo de la línea anterior.
 
-        Ocurre cuando la sigue de cerca, o cuando la línea anterior se corta a
-        media frase, como pasa en un salto de página.
+        Se considera una continuación si hay poca distancia entre las líneas o
+        si la anterior termina en mitad de una frase, como puede ocurrir al
+        cambiar de página.
         """
         previous = self.previous
         if previous is None or line.bullet or _is_place(previous):

@@ -1,7 +1,8 @@
-"""Experimentos de parámetros: fragmentación y temperatura.
+"""Experimentos sobre la fragmentación y la temperatura del modelo.
 
-Cada configuración de fragmentación se ingiere e indexa en carpetas
-temporales, con Qdrant local: no se toca ``data/`` ni el índice configurado.
+La ingesta y la indexación de cada configuración se realizan en directorios
+temporales con Qdrant en modo local. El contenido de ``data/`` y el índice
+configurado permanecen intactos.
 """
 
 import tempfile
@@ -52,16 +53,17 @@ from rag_tenerife.retrieval.models import SearchMode, SearchResult
 from rag_tenerife.retrieval.searching import search
 
 CHUNK_SIZES = (500, 800, 1200)
-CHUNK_OVERLAPS = (0, 120, 200)
+CHUNK_OVERLAPS = (80, 120, 200)
 TEMPERATURES = (0.0, 0.2, 0.7)
 REPETITIONS = 3
-# Mayor que cualquier sección: cada lugar queda en un solo fragmento.
+# El tamaño supera la longitud de cualquier sección para que cada lugar ocupe
+# un único fragmento.
 _WHOLE_SECTION = 1_000_000
 
 
 @dataclass(frozen=True)
 class SplitQuote:
-    """Cita de evidencia que no cabe entera en ningún fragmento."""
+    """Cita de referencia que no aparece completa en ningún fragmento."""
 
     question_id: str
     place: str
@@ -70,13 +72,13 @@ class SplitQuote:
 
 @dataclass(frozen=True)
 class ChunkingRun:
-    """Resultados de la recuperación con un tamaño y un solapamiento.
+    """Resultados para un tamaño de fragmento y un solapamiento dados.
 
     Atributos:
-        chunk_lengths: Caracteres de cada fragmento, con su encabezado, que es
-            el texto que recibe el modelo.
-        split_quotes: Citas partidas; en las métricas cuentan como datos que
-            no se han recuperado.
+        chunk_lengths: Longitud de cada fragmento en caracteres, incluido el
+            encabezado que recibe el modelo.
+        split_quotes: Citas divididas entre fragmentos. Las métricas las
+            contabilizan como datos no recuperados.
     """
 
     chunk_size: int
@@ -88,7 +90,7 @@ class ChunkingRun:
 
 @dataclass(frozen=True)
 class TemperatureRun:
-    """Una repetición de las preguntas de fidelidad a una temperatura."""
+    """Repetición de la prueba de fidelidad a una temperatura determinada."""
 
     temperature: float
     repetition: int
@@ -98,20 +100,20 @@ class TemperatureRun:
 class _CachedQueryEmbeddings(Embeddings):
     """Calcula una sola vez el vector de cada pregunta.
 
-    Así todas las configuraciones buscan con exactamente el mismo vector.
+    Todas las configuraciones utilizan el mismo vector para cada consulta.
     """
 
     def __init__(self, embeddings: Embeddings) -> None:
-        """Envuelve los embeddings que hacen el cálculo."""
+        """Inicializa el generador de vectores que realiza los cálculos."""
         self._embeddings = embeddings
         self._queries: dict[str, list[float]] = {}
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        """Vectores de los fragmentos, sin guardar."""
+        """Calcula los vectores de los fragmentos sin almacenarlos."""
         return self._embeddings.embed_documents(texts)
 
     def embed_query(self, text: str) -> list[float]:
-        """Vector de la pregunta, calculado la primera vez."""
+        """Devuelve el vector calculado en el primer uso de la pregunta."""
         if text not in self._queries:
             self._queries[text] = self._embeddings.embed_query(text)
         return self._queries[text]
@@ -126,16 +128,17 @@ def run_chunking_experiment(
     dense_embeddings: Embeddings | None = None,
     sparse_embeddings: SparseEmbeddings | None = None,
 ) -> list[ChunkingRun]:
-    """Ingiere, indexa y evalúa la guía con cada tamaño y solapamiento.
+    """Procesa y evalúa la guía con cada combinación de tamaño y solapamiento.
 
-    Todo lo demás sale de ``settings``. Antes se comprueba que cada cita está
-    en el texto de su lugar, para que una cita mal escrita no se confunda con
-    una cita partida.
+    Los demás parámetros proceden de ``settings``. Antes de la ingesta y la
+    indexación se comprueba que cada cita aparezca en el texto del lugar
+    correspondiente. Así se distinguen los errores de transcripción de las
+    citas divididas entre fragmentos.
 
-    Lanza:
-        EvaluationError: Un solapamiento no es menor que el tamaño, o una cita
-            no está en la guía.
-        ConfigurationError: No hay clave de OpenAI.
+    Excepciones:
+        EvaluationError: El solapamiento iguala o supera el tamaño del
+            fragmento, o falta una cita en la guía.
+        ConfigurationError: Falta la clave de OpenAI.
     """
     grid = list(product(sizes, overlaps))
     if any(overlap >= size for size, overlap in grid):
@@ -169,21 +172,22 @@ def run_chunking_experiment(
 def _isolated(
     settings: Settings, folder: Path, size: int, overlap: int
 ) -> Settings:
-    """Ajustes que escriben solo dentro de ``folder``."""
+    """Limita la escritura de archivos al directorio ``folder``."""
     return settings.model_copy(
         update={
             "chunk_size": size,
             "chunk_overlap": overlap,
             "processed_dir": folder / "processed",
             "qdrant_dir": folder / "qdrant",
-            # Sin URL: nunca se toca la colección de un servidor.
+            # Al omitir la URL, se evita modificar las colecciones del
+            # servidor.
             "qdrant_url": None,
         }
     )
 
 
 def _ingest(settings: Settings) -> list[Chunk]:
-    """Fragmentos de la guía con los ajustes dados."""
+    """Genera los fragmentos de la guía con la configuración indicada."""
     run_ingestion(settings)
     return load_chunks(settings.processed_dir / CHUNKS_FILE_NAME)
 
@@ -194,7 +198,7 @@ def _run_chunking(
     dense: Embeddings,
     sparse: SparseEmbeddings,
 ) -> ChunkingRun:
-    """Indexa una configuración y la evalúa con los tres modos."""
+    """Indexa la guía y evalúa los tres modos de búsqueda."""
     chunks = _ingest(settings)
     index_chunks(settings, dense_embeddings=dense, sparse_embeddings=sparse)
 
@@ -235,7 +239,7 @@ def _run_chunking(
 
 
 def intact_question_ids(runs: Sequence[ChunkingRun]) -> frozenset[str]:
-    """Preguntas sin ninguna cita partida en ninguna configuración."""
+    """Identifica las preguntas sin citas divididas en ninguna prueba."""
     every = {result.question.id for run in runs for result in run.results}
     split = {quote.question_id for run in runs for quote in run.split_quotes}
     return frozenset(every - split)
@@ -244,12 +248,12 @@ def intact_question_ids(runs: Sequence[ChunkingRun]) -> frozenset[str]:
 def chunking_table(
     runs: Sequence[ChunkingRun], *, question_ids: Set[str] | None = None
 ) -> pd.DataFrame:
-    """Una fila por configuración y modo, con sus métricas medias.
+    """Resume las métricas por configuración y modo de búsqueda.
 
-    ``Caracteres`` es la media, por pregunta, de los caracteres de los
-    fragmentos recuperados. Con ``question_ids`` solo se cuentan esas
-    preguntas, también en ``Citas partidas``; si no queda ninguna, las
-    métricas quedan sin valor.
+    La columna ``Caracteres`` muestra el promedio de caracteres recuperados por
+    pregunta. El filtro ``question_ids`` limita todos los cálculos a las
+    preguntas seleccionadas, incluido el recuento de ``Citas partidas``. Si la
+    selección queda vacía, las métricas quedan sin valor.
     """
     rows = []
     for run in runs:
@@ -264,7 +268,7 @@ def chunking_table(
             if question_ids is None or quote.question_id in question_ids
         ]
         summary = summarize(results_table(results)) if results else None
-        # Sin preguntas no hay medias: las columnas se mantienen vacías.
+        # Si no hay preguntas, las columnas de promedios quedan vacías.
         empty = {
             "Preguntas": 0,
             **{name: None for r in run.results for name in r.metrics},
@@ -294,7 +298,7 @@ def chunking_table(
 
 
 def split_quote_table(runs: Sequence[ChunkingRun]) -> pd.DataFrame:
-    """Una fila por cita partida, con las configuraciones que la parten."""
+    """Enumera las configuraciones que dividen cada cita, una fila por cita."""
     configurations: dict[SplitQuote, list[str]] = {}
     for run in runs:
         for quote in run.split_quotes:
@@ -318,16 +322,17 @@ def split_quote_table(runs: Sequence[ChunkingRun]) -> pd.DataFrame:
 def paired_table(
     runs: Sequence[ChunkingRun], baseline: tuple[int, int]
 ) -> pd.DataFrame:
-    """Compara pregunta a pregunta cada configuración con la de referencia.
+    """Compara cada configuración con la de referencia para cada pregunta.
 
-    Cuenta las preguntas en las que el primer fragmento relevante sube o baja
-    de posición y en las que aumenta o disminuye el recall.
+    Cuenta las preguntas en las que mejora o empeora la posición del primer
+    fragmento relevante y aquellas en las que aumenta o disminuye el valor de
+    recall.
 
     Argumentos:
-        baseline: Tamaño y solapamiento de referencia.
+        baseline: Tamaño de los fragmentos y solapamiento de referencia.
 
-    Lanza:
-        EvaluationError: La configuración de referencia no está en ``runs``.
+    Excepciones:
+        EvaluationError: La configuración de referencia no figura en ``runs``.
     """
     reference = next(
         (r for r in runs if (r.chunk_size, r.chunk_overlap) == baseline), None
@@ -381,19 +386,19 @@ def run_temperature_experiment(
     repetitions: int = REPETITIONS,
     max_workers: int = 2,
 ) -> list[TemperatureRun]:
-    """Responde y juzga las preguntas varias veces con cada temperatura.
+    """Genera y evalúa varias respuestas por pregunta y temperatura.
 
-    Cada pregunta se busca una sola vez, así que todas las repeticiones reciben
-    los mismos fragmentos. El resto de parámetros, ``top_p`` incluido, sale de
-    ``settings``; el juez es el mismo para todas.
+    Cada búsqueda se ejecuta una sola vez para que todas las repeticiones
+    utilicen los mismos fragmentos. Los demás parámetros, incluido ``top_p``,
+    proceden de ``settings``. El juez es el mismo en todas las pruebas.
 
     Argumentos:
-        llm_factory: Crea el modelo que responde a partir de los ajustes.
-        max_workers: Repeticiones que se ejecutan a la vez.
+        llm_factory: Crea el modelo de respuesta a partir de la configuración.
+        max_workers: Número de repeticiones que se ejecutan en paralelo.
 
-    Lanza:
-        ConfigurationError: No hay clave de OpenAI.
-        RetrievalError: No se puede buscar.
+    Excepciones:
+        ConfigurationError: Falta la clave de OpenAI.
+        RetrievalError: No se puede realizar la búsqueda.
     """
     found = {q.question.strip(): retriever(q.question) for q in questions}
     models = {
@@ -404,7 +409,7 @@ def run_temperature_experiment(
     }
 
     def run(job: tuple[float, int]) -> TemperatureRun:
-        """Una repetición completa a una temperatura."""
+        """Ejecuta una repetición completa a la temperatura indicada."""
         temperature, repetition = job
         outcomes = evaluate_faithfulness(
             questions,
@@ -422,7 +427,7 @@ def run_temperature_experiment(
 
 
 def temperature_table(runs: Sequence[TemperatureRun]) -> pd.DataFrame:
-    """Una fila por temperatura y repetición, con lo que dice el juez."""
+    """Resume el dictamen del juez por temperatura y repetición."""
     rows = []
     for run in runs:
         judged = [o.claims for o in run.outcomes if o.claims is not None]
@@ -442,12 +447,13 @@ def temperature_table(runs: Sequence[TemperatureRun]) -> pd.DataFrame:
 
 
 def variation_table(runs: Sequence[TemperatureRun]) -> pd.DataFrame:
-    """Cuánto cambian las repeticiones de cada temperatura.
+    """Mide la variación entre repeticiones para cada temperatura.
 
-    La similitud es la de ``difflib`` entre los textos (1 si son iguales),
-    promediada en todas las parejas de repeticiones de cada pregunta. Solo se
-    comparan las preguntas respondidas en todas las repeticiones. Un fallo del
-    juez no es un veredicto: no cuenta como cambio.
+    Para cada pregunta se promedia la similitud que calcula ``difflib`` entre
+    los textos de todos los pares de repeticiones. El valor 1 indica que los
+    textos son idénticos. Solo se comparan preguntas con respuesta en todas las
+    repeticiones. Los fallos del juez se excluyen del recuento de cambios de
+    dictamen.
     """
     rows = []
     for temperature in dict.fromkeys(run.temperature for run in runs):
@@ -487,7 +493,7 @@ def variation_table(runs: Sequence[TemperatureRun]) -> pd.DataFrame:
 
 
 def unsupported_table(runs: Sequence[TemperatureRun]) -> pd.DataFrame:
-    """Una fila por afirmación que el juez no da por respaldada."""
+    """Genera una fila por cada afirmación sin respaldo según el juez."""
     return pd.DataFrame(
         [
             {
@@ -513,12 +519,15 @@ def unsupported_table(runs: Sequence[TemperatureRun]) -> pd.DataFrame:
 
 
 def _cited(outcome: FaithfulnessResult) -> frozenset[int]:
-    """Números de las fuentes que cita la respuesta."""
+    """Devuelve los números de las fuentes citadas en la respuesta."""
     return frozenset(source.number for source in outcome.answer.sources)
 
 
 def _has_unsupported(outcome: FaithfulnessResult) -> bool | None:
-    """Si hay algo sin respaldo; ``None`` si no se ha juzgado."""
+    """Indica si alguna afirmación carece de respaldo.
+
+    Devuelve ``None`` si aún no se ha evaluado la respuesta.
+    """
     if outcome.claims is None:
         return None
     return any(not claim.supported for claim in outcome.claims)

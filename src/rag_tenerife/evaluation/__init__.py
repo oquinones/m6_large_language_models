@@ -1,7 +1,7 @@
-"""Evaluación de la recuperación, de la fidelidad y de los parámetros.
+"""Evaluación de la recuperación, la fidelidad y los parámetros.
 
-Los gráficos están aparte, en ``rag_tenerife.evaluation.plots``, para que solo
-ellos necesiten matplotlib (grupo de dependencias ``eval``).
+Los gráficos se generan en ``rag_tenerife.evaluation.plots``. Solo ese módulo
+requiere Matplotlib, incluido en el grupo de dependencias ``eval``.
 """
 
 from rag_tenerife.evaluation.dataset import (

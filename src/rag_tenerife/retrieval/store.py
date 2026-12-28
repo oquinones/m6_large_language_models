@@ -1,12 +1,13 @@
-"""Acceso a Qdrant: índice publicado, clientes, nombres y errores.
+"""Acceso a los índices de Qdrant y gestión de clientes y errores.
 
-En local, cada indexación construye un Qdrant nuevo en una subcarpeta de
-``qdrant_dir`` y lo publica sustituyendo el fichero puntero ``index.json``,
-que dice qué subcarpeta responde y con qué modelo de embeddings se creó.
+En modo local, cada indexación crea un índice en un subdirectorio de
+``qdrant_dir``. Para publicarlo, se sustituye el archivo ``index.json``, que
+identifica el subdirectorio activo y el modelo de embeddings utilizado.
 
-Con un servidor, cada indexación crea una colección nueva, llamada
-``<colección>__<huella del modelo>_<aleatorio>``, y la publica haciendo que el
-alias ``<colección>`` apunte a ella. Un cliente ya abierto se trata así.
+En un servidor, cada indexación crea una colección con el nombre
+``<colección>__<huella del modelo>_<aleatorio>``. Para publicarla, se actualiza
+el alias ``<colección>`` para que apunte a ella. Los clientes que ya están
+abiertos siguen este mismo procedimiento.
 """
 
 import hashlib
@@ -32,16 +33,18 @@ SPARSE_VECTOR_NAME = "sparse"
 CONTENT_KEY = "page_content"
 METADATA_KEY = "metadata"
 POINTER_FILE_NAME = "index.json"
-# Fichero que bloquea ``qdrant_dir`` mientras dura una indexación local.
+# Archivo que bloquea ``qdrant_dir`` mientras dura una indexación local.
 LOCK_FILE_NAME = "index.lock"
 _FOLDER_PREFIX = "index-"
-# Texto con el que Qdrant local avisa de que otro cliente tiene la carpeta.
+# Mensaje que indica que otro cliente de Qdrant utiliza el directorio local.
 _LOCKED_MESSAGE = "already accessed"
-# Caracteres de la huella del modelo y de la parte aleatoria de un nombre.
+# Longitud de la huella del modelo y del componente aleatorio del nombre.
 _NAME_PART_LENGTH = 12
-# Veces que se vuelve a abrir el índice si se publica otro mientras tanto.
+# Número de reintentos de apertura si se publica un índice durante la
+# operación.
 _ATTEMPTS = 20
-# Plazo, y espera entre intentos, si Windows tiene ocupado el puntero.
+# Plazo máximo e intervalo entre reintentos si Windows bloquea el archivo de
+# referencia.
 _BUSY_TIMEOUT_SECONDS = 5.0
 _BUSY_WAIT_SECONDS = 0.002
 
@@ -56,7 +59,7 @@ class IndexPointer:
 
 @dataclass(frozen=True)
 class PublishedIndex:
-    """Índice abierto con el que se puede buscar."""
+    """Índice abierto y disponible para consultas."""
 
     client: QdrantClient
     collection: str
@@ -75,15 +78,16 @@ _POINTER_ADAPTER = TypeAdapter(IndexPointer)
 def open_client(
     settings: Settings, folder: Path | None = None
 ) -> Iterator[QdrantClient]:
-    """Abre un cliente de Qdrant y lo cierra al terminar.
+    """Abre un cliente de Qdrant y lo cierra al finalizar.
 
     Argumentos:
-        settings: Dirección del servidor, si no se da ``folder``.
-        folder: Carpeta de un Qdrant local.
+        settings: Configuración con la dirección del servidor si se omite
+            ``folder``.
+        folder: Directorio de la instancia local de Qdrant.
 
-    Lanza:
-        RetrievalError: No se puede abrir Qdrant, por ejemplo porque otro
-            proceso está usando la carpeta local.
+    Excepciones:
+        RetrievalError: No se puede abrir Qdrant. Esto puede ocurrir si otro
+            proceso utiliza el directorio local.
     """
     client = _create_client(settings, folder)
     try:
@@ -99,11 +103,12 @@ def open_published_index(
     """Abre el índice publicado.
 
     Argumentos:
-        settings: Colección y dónde está Qdrant.
-        client: Cliente ya abierto; se usa como un servidor y no se cierra.
+        settings: Nombre de la colección y ubicación de Qdrant.
+        client: Cliente abierto que se trata como una conexión a un servidor y
+            se mantiene abierto.
 
-    Lanza:
-        RetrievalError: No hay índice o no se puede abrir.
+    Excepciones:
+        RetrievalError: El índice no existe o no se puede abrir.
     """
     name = settings.qdrant_collection
     if client is None and not settings.qdrant_url:
@@ -132,13 +137,14 @@ def open_published_index(
 
 @contextmanager
 def indexing_lock(root: Path) -> Iterator[None]:
-    """Impide que dos procesos indexen a la vez en ``root``.
+    """Impide que dos procesos indexen simultáneamente en ``root``.
 
-    El bloqueo es una transacción exclusiva de SQLite, que el sistema libera
-    también si el proceso muere.
+    El bloqueo se implementa mediante una transacción exclusiva de SQLite. El
+    sistema lo libera incluso si el proceso termina de forma inesperada.
 
-    Lanza:
-        RetrievalError: Ya hay otra indexación o no se puede usar ``root``.
+    Excepciones:
+        RetrievalError: Hay otra indexación en curso o no se puede utilizar
+            ``root``.
     """
     try:
         root.mkdir(parents=True, exist_ok=True)
@@ -173,10 +179,11 @@ def is_index_folder_name(name: str) -> bool:
 
 
 def read_pointer(root: Path) -> IndexPointer | None:
-    """Lee qué índice local está publicado, o ``None`` si no hay ninguno.
+    """Devuelve el índice local publicado o ``None`` si no existe.
 
-    Lanza:
-        RetrievalError: El puntero no se puede leer o no es válido.
+    Excepciones:
+        RetrievalError: No se puede leer el archivo de referencia o su
+            contenido no es válido.
     """
     path = root / POINTER_FILE_NAME
     try:
@@ -189,7 +196,8 @@ def read_pointer(root: Path) -> IndexPointer | None:
         pointer = _POINTER_ADAPTER.validate_json(content)
     except ValidationError:
         pointer = None
-    # El nombre se comprueba para no salir nunca de ``root``.
+    # La validación del nombre limita el acceso a los subdirectorios de
+    # ``root``.
     if pointer is None or not is_index_folder_name(pointer.folder):
         raise RetrievalError(
             f"El fichero {path} no es válido. Vuelve a indexar con "
@@ -199,7 +207,7 @@ def read_pointer(root: Path) -> IndexPointer | None:
 
 
 def write_pointer(root: Path, pointer: IndexPointer) -> None:
-    """Publica un índice local sustituyendo el puntero de una sola vez."""
+    """Publica el índice local mediante la sustitución atómica del puntero."""
     path = root / POINTER_FILE_NAME
     temporary = root / f"{POINTER_FILE_NAME}.tmp"
     with temporary.open("w", encoding="utf-8") as file:
@@ -233,10 +241,10 @@ def is_version_name(name: str, alias: str) -> bool:
 
 
 def check_alias_name_is_free(client: QdrantClient, alias: str) -> None:
-    """Exige que ninguna colección se llame como el alias del índice.
+    """Comprueba que el alias del índice no coincida con una colección.
 
-    Lanza:
-        RetrievalError: Existe una colección llamada ``alias``.
+    Excepciones:
+        RetrievalError: Ya existe una colección con el nombre ``alias``.
     """
     names = {item.name for item in client.get_collections().collections}
     if alias in names:
@@ -258,10 +266,10 @@ def alias_target(client: QdrantClient, alias: str) -> str | None:
 def _open_local_index(
     settings: Settings,
 ) -> tuple[QdrantClient, IndexPointer]:
-    """Abre la subcarpeta publicada.
+    """Abre el subdirectorio del índice publicado.
 
-    Si mientras se abre se publica otro índice, la subcarpeta puede estar ya
-    a medio borrar: se descarta y se abre la nueva.
+    Si se publica otro índice durante la apertura, es posible que ya se esté
+    eliminando el directorio anterior. En ese caso, se abre el nuevo.
     """
     name = settings.qdrant_collection
     root = settings.qdrant_dir
@@ -271,7 +279,7 @@ def _open_local_index(
             raise _missing_index(name)
         folder = root / pointer.folder
         client, failure = None, None
-        # Abrir una carpeta que no existe la crearía vacía.
+        # Al intentar abrir un directorio inexistente, se crearía uno vacío.
         if folder.is_dir():
             try:
                 client = _create_client(settings, folder)
@@ -291,7 +299,7 @@ def _open_local_index(
 
 
 def _missing_index(name: str) -> RetrievalError:
-    """Error de un índice que no existe."""
+    """Error que indica que el índice solicitado no existe."""
     return RetrievalError(
         f"No existe el índice {name!r}. Créalo con "
         "`python -m rag_tenerife.retrieval index`."
@@ -299,9 +307,9 @@ def _missing_index(name: str) -> RetrievalError:
 
 
 def _retry_if_busy[T](action: Callable[[], T]) -> T:
-    """Reintenta una operación sobre un fichero que Windows tiene ocupado.
+    """Reintenta la operación si Windows mantiene el archivo bloqueado.
 
-    Windows no deja sustituir un fichero mientras otro proceso lo lee.
+    Windows impide sustituir un archivo mientras otro proceso lo lee.
     """
     deadline = time.monotonic() + _BUSY_TIMEOUT_SECONDS
     while True:
@@ -314,7 +322,7 @@ def _retry_if_busy[T](action: Callable[[], T]) -> T:
 
 
 def _model_tag(model: str) -> str:
-    """Huella del modelo de embeddings, apta para un nombre de colección."""
+    """Genera una huella del modelo válida para el nombre de una colección."""
     return hashlib.sha256(model.encode()).hexdigest()[:_NAME_PART_LENGTH]
 
 

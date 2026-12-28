@@ -1,6 +1,7 @@
-"""Vista de chat: sugerencias, historial, respuesta en streaming y fuentes.
+"""Interfaz de chat con sugerencias, historial, respuestas y fuentes.
 
-También guarda las conversaciones de la sesión: la actual y las apartadas.
+Muestra la respuesta a medida que se genera y conserva tanto la conversación
+activa como las anteriores durante la sesión.
 """
 
 import logging
@@ -33,20 +34,20 @@ _UNEXPECTED_ERROR = (
     "Ha ocurrido un error inesperado. Los detalles están en el fichero de "
     "registro."
 )
-# Un ``$`` que no esté ya escapado.
+# Signo ``$`` sin una secuencia de escape previa.
 _DOLLAR = re.compile(r"(?<!\\)\$")
 # Tres o más acentos graves o virgulillas, que abren un bloque de código.
 _FENCE = re.compile(r"`{3,}|~{3,}")
-# Clave de la sesión con la conversación actual y las apartadas.
+# Clave de sesión para la conversación activa y las anteriores.
 _CHATS = "chats"
-# Clave de la sesión con la pregunta que aún no se ha empezado a responder.
+# Clave de sesión para la pregunta pendiente de respuesta.
 _PENDING = "pending_question"
-# Clave de la sesión con la sugerencia pulsada.
+# Clave de sesión para la sugerencia seleccionada.
 _SUGGESTION = "suggestion"
-# Clave de la sesión con el servicio y los ajustes con los que se creó.
+# Clave de sesión para el servicio y la configuración utilizada al crearlo.
 _SERVICE = "service"
 
-# Pregunta que envía cada sugerencia y su etiqueta.
+# Etiqueta y pregunta asociadas a cada sugerencia.
 SUGGESTIONS = {
     "¿Qué puedo ver en La Laguna?": (
         ":blue[:material/location_city:] Qué ver en La Laguna"
@@ -68,9 +69,10 @@ SUGGESTIONS = {
 
 @dataclass
 class Turn:
-    """Pregunta mostrada y lo que se obtuvo para ella.
+    """Pregunta mostrada al usuario y resultado del turno.
 
-    Sin ``answer`` ni ``error``, la respuesta se interrumpió.
+    La ausencia simultánea de ``answer`` y ``error`` indica que la respuesta se
+    interrumpió.
     """
 
     question: str
@@ -80,9 +82,9 @@ class Turn:
 
 @dataclass
 class Chat:
-    """Conversación de la sesión, con los mensajes que se mostraron en ella.
+    """Conversación y mensajes mostrados durante la sesión.
 
-    ``id`` la distingue de las demás mientras dura la sesión.
+    El campo ``id`` identifica la conversación dentro de la sesión.
     """
 
     id: str
@@ -92,15 +94,16 @@ class Chat:
 
 @dataclass
 class Chats:
-    """Conversaciones de la sesión.
+    """Conversaciones almacenadas en la sesión.
 
-    Van juntas en una sola clave: Streamlit puede interrumpir el guion en cada
-    acceso a la sesión, así que para cambiar de conversación se lee una vez y
-    se modifica sin volver a acceder.
+    Streamlit puede interrumpir la ejecución cada vez que se accede al estado
+    de la sesión. Por eso se agrupan las conversaciones en una sola clave. Para
+    cambiar de conversación, se lee la clave una vez y se modifica el objeto
+    obtenido sin volver a consultar el estado.
     """
 
     current: Chat
-    # Las demás, de la apartada más reciente a la más antigua.
+    # Conversaciones anteriores, de la más reciente a la más antigua.
     saved: list[Chat]
 
 
@@ -110,22 +113,25 @@ def init_state() -> None:
 
 
 def session_chats() -> Chats:
-    """Conversaciones de la sesión, creadas antes por ``init_state``."""
+    """Devuelve las conversaciones que ``init_state`` creó para la sesión."""
     return st.session_state[_CHATS]
 
 
 def start_new_chat() -> None:
-    """Aparta la conversación actual y empieza una vacía.
+    """Guarda la conversación activa e inicia una nueva.
 
-    Se llama desde ``on_click``. Sin turnos no hace nada.
+    Se invoca desde ``on_click``. Si la conversación actual está vacía, se
+    conserva sin cambios.
     """
-    # Un clic que llegue antes de que el botón se vea desactivado no cambia de
-    # conversación: la pregunta pendiente se respondería en otra.
+    # Se ignoran los clics que llegan antes de que el botón aparezca
+    # desactivado para evitar que la pregunta pendiente se responda en otra
+    # conversación.
     if is_answering():
         return
     chats = session_chats()
     if chats.current.turns:
-        # Una sola instrucción y sin accesos a la sesión: cambia todo o nada.
+        # Una sola instrucción sin accesos a la sesión evita los cambios
+        # parciales.
         chats.current, chats.saved = (
             _empty_chat(),
             [chats.current, *chats.saved],
@@ -133,10 +139,10 @@ def start_new_chat() -> None:
 
 
 def open_chat(chat_id: str) -> None:
-    """Hace actual una conversación apartada y aparta la que lo era.
+    """Reactiva una conversación anterior.
 
-    Se llama desde ``on_click``. La que era actual solo se aparta si tiene
-    turnos.
+    Se invoca desde ``on_click``. Solo se conserva la conversación que estaba
+    activa si contiene algún turno.
     """
     if is_answering():
         return
@@ -156,39 +162,40 @@ def _empty_chat() -> Chat:
 
 
 def queue_question(question: str) -> None:
-    """Deja una pregunta pendiente de respuesta; en blanco, la ignora.
+    """Registra una pregunta pendiente e ignora las entradas en blanco.
 
-    Se llama desde ``on_change`` y ``on_submit``, que Streamlit ejecuta antes
-    de dibujar la página.
+    Streamlit ejecuta ``on_change`` y ``on_submit`` antes de mostrar la página.
+    Ambos pueden invocar esta función.
     """
     if question.strip():
         st.session_state[_PENDING] = question
 
 
 def is_answering() -> bool:
-    """Indica si en esta ejecución se va a responder una pregunta.
+    """Indica si hay una pregunta pendiente en la ejecución actual.
 
-    Mientras sea así, los controles se dibujan desactivados: usarlos
-    interrumpiría la respuesta.
+    Los controles permanecen desactivados durante la generación de la respuesta
+    para evitar interrupciones.
     """
     return bool(st.session_state.get(_PENDING))
 
 
 def render_chat(settings: Settings) -> None:
-    """Dibuja los mensajes y el campo de entrada, y responde a lo pendiente.
+    """Muestra el chat y atiende la consulta pendiente.
 
-    Con la conversación vacía muestra las sugerencias. Tras responder vuelve a
-    ejecutar la página, para activar los controles.
+    Si la conversación está vacía, se muestran sugerencias. Tras responder, se
+    vuelve a ejecutar la página para habilitar los controles.
 
     Argumentos:
-        settings: Ajustes de la sesión.
+        settings: Configuración de la sesión.
     """
     if settings.openai_api_key is None:
         st.warning(
             "Falta la clave de OpenAI. Define OPENAI_API_KEY en el fichero "
             ".env o en el entorno y reinicia la aplicación."
         )
-    # Desactivado mientras responde, para no interrumpir la respuesta.
+    # El control se desactiva durante la generación de la respuesta para evitar
+    # interrupciones.
     st.chat_input(
         "Pregunta sobre Tenerife",
         key="question",
@@ -196,8 +203,9 @@ def render_chat(settings: Settings) -> None:
         submit_mode="disable",
         on_submit=_queue_typed,
     )
-    # Ocupa siempre el mismo sitio: al quedar vacío se borra todo el bloque y
-    # no quedan restos a la vista mientras se responde.
+    # El bloque conserva su posición y se elimina por completo al quedar vacío.
+    # Así se evita que queden elementos visibles mientras se genera la
+    # respuesta.
     welcome = st.empty()
     chat = session_chats().current
     if not chat.turns and not is_answering():
@@ -213,12 +221,12 @@ def render_chat(settings: Settings) -> None:
 
 
 def _queue_typed() -> None:
-    """Deja pendiente la pregunta escrita en el campo de entrada."""
+    """Registra como pendiente la pregunta del campo de entrada."""
     queue_question(st.session_state["question"])
 
 
 def _render_suggestions() -> None:
-    """Invitación a preguntar y sugerencias de una conversación vacía."""
+    """Muestra la bienvenida y las sugerencias al iniciar una conversación."""
     st.header("¿Qué quieres saber de Tenerife?", anchor=False)
     st.caption("Elige una sugerencia o escribe tu pregunta abajo.")
     st.pills(
@@ -232,29 +240,33 @@ def _render_suggestions() -> None:
 
 
 def _queue_suggested() -> None:
-    """Deja pendiente la pregunta de la sugerencia pulsada.
+    """Registra como pendiente la pregunta de la sugerencia seleccionada.
 
-    Las sugerencias son de una conversación vacía. Si hay otra interacción
-    antes de que el navegador reciba la página nueva, reenvía la sugerencia ya
-    pulsada: con turnos o con una pregunta en curso no se vuelve a enviar.
+    Las sugerencias solo se muestran en conversaciones vacías. Si el usuario
+    interactúa con la página antes de que se actualice, el navegador puede
+    reenviar la selección. Se ignoran esos envíos si ya hay turnos o una
+    pregunta en curso.
     """
-    # Se desmarca para que pulsarla otra vez vuelva a enviarla.
+    # Se borra la selección para permitir que el usuario vuelva a enviar la
+    # misma sugerencia.
     question = st.session_state.pop(_SUGGESTION, None)
     if question and not is_answering() and not session_chats().current.turns:
         queue_question(question)
 
 
 def _answer(question: str, chat: Chat, settings: Settings) -> None:
-    """Responde a una pregunta nueva y la añade a ``chat``.
+    """Responde a una pregunta nueva y añade el turno a ``chat``.
 
-    Solo dibuja el texto según llega; la respuesta definitiva, o el error,
-    aparece al volver a ejecutar la página.
+    Durante la transmisión se muestra el texto a medida que llega. La respuesta
+    definitiva o el mensaje de error aparece al volver a ejecutar la página.
     """
     turn = Turn(question)
-    # Antes de responder: si se interrumpe, la pregunta sigue a la vista.
+    # Se añade la pregunta antes de responder para que siga visible si se
+    # interrumpe la ejecución.
     chat.turns.append(turn)
-    # Después de añadirla: una interrupción entre ambos pasos la repite, no la
-    # pierde; y antes de responder, para que no se responda dos veces.
+    # La pregunta pendiente se borra después de añadirla al historial y antes
+    # de responder. Una interrupción entre ambos pasos podría duplicarla, pero
+    # se evita perderla o responderla dos veces.
     st.session_state.pop(_PENDING, None)
     _render_question(question)
     with st.chat_message("assistant"):
@@ -273,7 +285,7 @@ def _answer(question: str, chat: Chat, settings: Settings) -> None:
 
 
 def _session_service(settings: Settings) -> ChatService:
-    """Servicio de la sesión; se crea de nuevo si cambian los ajustes."""
+    """Devuelve el servicio y lo vuelve a crear si cambian los ajustes."""
     key = (
         settings.llm_model,
         settings.llm_temperature,
@@ -282,8 +294,8 @@ def _session_service(settings: Settings) -> ChatService:
     )
     cached = st.session_state.get(_SERVICE)
     if cached is None or cached[0] != key:
-        # En una sola asignación: una interrupción no puede dejar el servicio
-        # de unos ajustes guardado como el de otros.
+        # Se guardan el servicio y su configuración en una sola asignación para
+        # evitar incoherencias si se interrumpe la ejecución.
         cached = (key, ChatService(settings))
         st.session_state[_SERVICE] = cached
     return cached[1]
@@ -294,7 +306,7 @@ def _show_stream(
     events: Iterator[TextDelta | ToolsRequested | ChatAnswer],
     placeholder: DeltaGenerator,
 ) -> None:
-    """Escribe el texto según llega y guarda la respuesta en ``turn``."""
+    """Muestra el texto recibido y guarda la respuesta en ``turn``."""
     text = ""
     waiting = _SEARCHING
     while turn.answer is None:
@@ -315,10 +327,10 @@ def _next_event(
     turn: Turn,
     events: Iterator[TextDelta | ToolsRequested | ChatAnswer],
 ) -> TextDelta | ToolsRequested | ChatAnswer:
-    """Siguiente evento; la respuesta se guarda nada más llegar.
+    """Obtiene el siguiente evento y guarda la respuesta en cuanto llega.
 
-    Streamlit puede interrumpir el guion en la siguiente orden de dibujo, y
-    para entonces el turno ya está en la conversación.
+    Streamlit puede interrumpir la ejecución al actualizar la interfaz. Para
+    entonces, el turno ya debe figurar en la conversación.
     """
     event = next(events)
     if isinstance(event, ChatAnswer):
@@ -327,13 +339,13 @@ def _next_event(
 
 
 def _render_question(question: str) -> None:
-    """Mensaje del usuario."""
+    """Muestra el mensaje del usuario."""
     with st.chat_message("user"):
         st.markdown(_escape(question))
 
 
 def _render_reply(turn: Turn, settings: Settings) -> None:
-    """Respuesta de un turno, con sus avisos, pronósticos y fuentes."""
+    """Muestra la respuesta con sus avisos, pronósticos y fuentes."""
     if turn.error is not None:
         st.error(_escape(turn.error))
         return
@@ -354,8 +366,9 @@ def _render_reply(turn: Turn, settings: Settings) -> None:
 
 
 def _render_tool_calls(calls: tuple[ToolCallRecord, ...]) -> None:
-    """Pronóstico o motivo del fallo de cada consulta del tiempo."""
-    # Sin resultados puede que no se llegara a llamar a la API.
+    """Muestra el pronóstico o el motivo del error de cada consulta."""
+    # La ausencia de resultados puede indicar que no se llegó a consultar la
+    # API.
     obtained = any(call.result for call in calls)
     st.markdown(
         "**Se ha consultado el tiempo:**"
@@ -372,7 +385,7 @@ def _render_tool_calls(calls: tuple[ToolCallRecord, ...]) -> None:
 
 
 def _render_sources(sources: tuple[Source, ...], settings: Settings) -> None:
-    """Desplegable con las fuentes citadas y sus imágenes."""
+    """Muestra las fuentes citadas y sus imágenes en un panel desplegable."""
     with st.expander(f"Fuentes ({len(sources)})"):
         for source in sources:
             st.markdown(_escape(describe_source(source)))
@@ -398,14 +411,16 @@ def _render_sources(sources: tuple[Source, ...], settings: Settings) -> None:
 
 
 def _escape(text: str) -> str:
-    """Deja como texto lo que Streamlit no debe interpretar.
+    """Protege el texto que Streamlit podría interpretar como formato.
 
-    - Los ``$``, que tomaría por fórmulas.
-    - Las imágenes de Markdown, en línea (``![a](url)``) o por referencia
-      (``![a][b]``): el navegador pediría su URL.
-    - Las vallas de código (tres o más acentos graves o virgulillas), estén
-      donde estén: Streamlit dibuja los bloques ``mermaid`` como diagramas,
-      que pueden pedir imágenes. El código se ve como texto normal.
+    Se protegen los signos ``$`` para evitar que se interpreten como fórmulas.
+    También se desactivan las imágenes de Markdown en línea (``![a](url)``) o
+    por referencia (``![a][b]``) para evitar que el navegador solicite sus URL.
+
+    Los delimitadores de bloques de código de tres o más acentos graves o
+    virgulillas se neutralizan en cualquier posición. Así se evita que
+    Streamlit genere diagramas ``mermaid`` que puedan solicitar imágenes. El
+    código se muestra como texto normal.
     """
     text = _FENCE.sub(lambda fence: "\\" + "\\".join(fence[0]), text)
     return _DOLLAR.sub(r"\\$", text).replace("![", "!\\[")

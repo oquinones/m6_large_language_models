@@ -13,23 +13,26 @@ from rag_tenerife.ui.chat import (
     start_new_chat,
 )
 
-# Modelos que se pueden elegir, además del configurado.
+# Modelos disponibles además del modelo configurado.
 _MODELS = ("gpt-4.1-mini", "gpt-4.1", "gpt-4.1-nano", "gpt-4o-mini")
-# Longitud máxima del título de una conversación, con los puntos suspensivos.
+# Longitud máxima del título de la conversación, incluidos los puntos
+# suspensivos.
 _TITLE_MAX_CHARS = 40
 _PUNCTUATION = re.compile(f"[{re.escape(string.punctuation)}]")
 
 
 def render_sidebar(settings: Settings) -> Settings:
-    """Dibuja el panel lateral.
+    """Muestra el panel lateral y devuelve la configuración de la sesión.
 
-    Mientras se responde, todos los controles están desactivados.
+    Los controles permanecen desactivados mientras se genera la respuesta.
 
     Argumentos:
-        settings: Ajustes de la aplicación, de los que parten los controles.
-            No se modifican.
+        settings: Configuración inicial de la aplicación. Se conserva sin
+            cambios.
 
-    Devuelve una copia con los ajustes elegidos en esta sesión.
+    Devuelve:
+        Una copia de la configuración con los ajustes seleccionados en la
+            sesión.
     """
     busy = is_answering()
     with st.sidebar:
@@ -85,7 +88,7 @@ def render_sidebar(settings: Settings) -> Settings:
 
 
 def _render_saved_chats(busy: bool) -> None:
-    """Un botón por cada conversación apartada."""
+    """Muestra un botón por cada conversación anterior."""
     st.caption("Conversaciones")
     chats = session_chats().saved
     if not chats:
@@ -103,12 +106,13 @@ def _render_saved_chats(busy: bool) -> None:
 
 
 def _chat_title(question: str) -> str:
-    """Pregunta en una línea, recortada y sin formato, para un botón.
+    """Prepara una etiqueta de una sola línea para el botón de la pregunta.
 
-    Las etiquetas interpretan Markdown y, además, sustituyen iconos, emojis,
-    colores y signos como ``->``. Cada signo se escapa y se separa del
-    siguiente con U+2060, que no se ve: la barra sola no evita las
-    sustituciones que se hacen después de interpretar el Markdown.
+    La etiqueta se acorta y se elimina el formato. Streamlit interpreta
+    Markdown y sustituye iconos, emojis, colores y signos como ``->``. Por
+    ello, cada signo se protege con una secuencia de escape y se separa del
+    siguiente mediante el carácter invisible U+2060. La barra inversa por sí
+    sola no evita las sustituciones posteriores al procesamiento de Markdown.
     """
     line = " ".join(question.split())
     if len(line) > _TITLE_MAX_CHARS:
@@ -117,7 +121,10 @@ def _chat_title(question: str) -> str:
 
 
 def _render_model_selector(configured: str, busy: bool) -> str:
-    """Desplegable de modelos; empieza en el configurado y lo devuelve."""
+    """Muestra la lista de modelos y devuelve el seleccionado.
+
+    La selección inicial corresponde al modelo configurado.
+    """
     models = list(_MODELS)
     if configured not in models:
         models.insert(0, configured)
@@ -127,7 +134,7 @@ def _render_model_selector(configured: str, busy: bool) -> str:
         index=models.index(configured),
         key="llm_model",
         disabled=busy,
-        # Sin escribir en el desplegable: solo se elige de la lista.
+        # La selección se limita a la lista de modelos disponibles.
         filter_mode=None,
         help=(
             "El coste de cada respuesta depende del modelo. La evaluación "

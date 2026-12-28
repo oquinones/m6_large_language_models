@@ -18,7 +18,7 @@ logger = logging.getLogger("rag_tenerife.chat")
 
 
 def main() -> int:
-    """Atiende preguntas hasta que se pide salir."""
+    """Atiende las consultas hasta que el usuario solicita salir."""
     settings = get_settings()
     setup_logging(settings.log_level, settings.logs_dir)
     if settings.log_level != "DEBUG":
@@ -37,7 +37,7 @@ def main() -> int:
 
 
 def _talk(service: ChatService, conversation: Conversation) -> None:
-    """Lee preguntas y órdenes hasta la de salida."""
+    """Lee las preguntas y los comandos hasta recibir la orden de salida."""
     while True:
         line = input("\nTú: ").strip()
         command = line.lower()
@@ -54,15 +54,15 @@ def _talk(service: ChatService, conversation: Conversation) -> None:
 
 
 def _quiet_console() -> None:
-    """Deja los mensajes informativos solo en el fichero de registro."""
+    """Guarda los mensajes informativos solo en el archivo de registro."""
     for handler in logging.getLogger().handlers:
-        # El de fichero es una subclase y no cambia.
+        # El manejador de archivos es una subclase y conserva su configuración.
         if type(handler) is logging.StreamHandler:
             handler.setLevel(logging.WARNING)
 
 
 def _show(answer: ChatAnswer) -> None:
-    """Escribe la respuesta, el aviso de corte, el tiempo y las fuentes."""
+    """Muestra la respuesta, los avisos, el pronóstico y las fuentes."""
     print(f"\nAsistente: {answer.answer}")
     if answer.truncated:
         print(
@@ -70,7 +70,8 @@ def _show(answer: ChatAnswer) -> None:
             "(LLM_MAX_TOKENS)."
         )
     if answer.tool_calls:
-        # Sin resultados puede que no se llegara a llamar a la API.
+        # La ausencia de resultados puede indicar que no se llegó a consultar
+        # la API.
         obtained = any(call.result for call in answer.tool_calls)
         print(
             "\nSe ha consultado el tiempo:"
@@ -88,7 +89,7 @@ def _show(answer: ChatAnswer) -> None:
 
 
 def _describe(source: Source) -> str:
-    """Una línea con el lugar, las páginas y las imágenes de una fuente."""
+    """Resume el lugar, las páginas y las imágenes en una línea."""
     line = describe_source(source)
     if source.images:
         line += f"; imágenes: {', '.join(i.path for i in source.images)}"

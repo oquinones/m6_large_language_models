@@ -7,7 +7,7 @@ from rag_tenerife.ingestion.models import Chunk
 
 
 class SearchMode(StrEnum):
-    """Vectores con los que se busca."""
+    """Vectores utilizados en la búsqueda."""
 
     HYBRID = "hybrid"
     DENSE = "dense"
@@ -16,10 +16,11 @@ class SearchMode(StrEnum):
 
 @dataclass(frozen=True)
 class SearchResult:
-    """Fragmento encontrado y su puntuación.
+    """Fragmento recuperado y puntuación de relevancia.
 
-    La escala de ``score`` depende del modo: similitud coseno en ``dense``,
-    BM25 en ``sparse`` y fusión RRF en ``hybrid``. No son comparables.
+    La escala de ``score`` depende del método utilizado. El modo ``dense`` usa
+    la similitud coseno, ``sparse`` utiliza BM25 y ``hybrid`` aplica la fusión
+    RRF. Las puntuaciones de los tres modos no son directamente comparables.
     """
 
     chunk: Chunk
@@ -28,7 +29,7 @@ class SearchResult:
 
 @dataclass(frozen=True)
 class IndexSummary:
-    """Lo que ha producido una indexación."""
+    """Resultado de la indexación."""
 
     chunks: int
     collection: str

@@ -1,21 +1,22 @@
-"""Gráficos de la evaluación (matplotlib, grupo ``eval``)."""
+"""Gráficos de evaluación con Matplotlib (grupo ``eval``)."""
 
 import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
-# Paleta de Okabe e Ito, distinguible con daltonismo.
+# La paleta de Okabe e Ito facilita la distinción de colores a las personas con
+# daltonismo.
 _COLORS = {"Denso": "#0072B2", "BM25": "#E69F00", "Híbrido": "#009E73"}
 _GROUP_WIDTH = 0.8
 _REPETITION_COLORS = ("#56B4E9", "#CC79A7", "#D55E00")
 
 
 def plot_overall(summary: pd.DataFrame) -> Figure:
-    """Barras de cada métrica global, una por modo.
+    """Representa cada métrica global con una barra por modo de búsqueda.
 
     Argumentos:
-        summary: Salida de ``summarize``: una fila por modo.
+        summary: Resultado de ``summarize`` con una fila por modo.
     """
     questions = int(summary["Preguntas"].iloc[0])
     values = summary.drop(columns="Preguntas").T
@@ -27,11 +28,11 @@ def plot_overall(summary: pd.DataFrame) -> Figure:
 
 
 def plot_by_category(summary: pd.DataFrame, metrics: list[str]) -> Figure:
-    """Un panel por métrica con las categorías en el eje horizontal.
+    """Crea un panel por métrica con las categorías en el eje horizontal.
 
     Argumentos:
-        summary: Salida de ``summarize`` con ``by_category=True``.
-        metrics: Columnas que se dibujan.
+        summary: Resultado de ``summarize`` con ``by_category=True``.
+        metrics: Columnas que se representan en el gráfico.
     """
     categories = list(dict.fromkeys(summary.index.get_level_values(0)))
     modes = list(dict.fromkeys(summary.index.get_level_values(1)))
@@ -52,11 +53,14 @@ def plot_by_category(summary: pd.DataFrame, metrics: list[str]) -> Figure:
 
 
 def plot_chunking(table: pd.DataFrame, metrics: list[str]) -> Figure:
-    """Un panel por métrica y otro con los caracteres que recibe el modelo.
+    """Representa las métricas y el volumen de texto que recibe el modelo.
+
+    Se crea un panel por métrica y otro para el número de caracteres.
 
     Argumentos:
-        table: Salida de ``chunking_table``.
-        metrics: Columnas, entre 0 y 1, que se dibujan.
+        table: Resultado de ``chunking_table``.
+        metrics: Columnas con valores entre 0 y 1 que se representan en el
+            gráfico.
     """
     labelled = table.assign(
         Configuración=[
@@ -93,11 +97,11 @@ def plot_chunking(table: pd.DataFrame, metrics: list[str]) -> Figure:
 
 
 def plot_temperature(table: pd.DataFrame, variation: pd.DataFrame) -> Figure:
-    """Afirmaciones sin respaldo por repetición y similitud entre ellas.
+    """Compara las afirmaciones sin respaldo y la similitud entre repeticiones.
 
     Argumentos:
-        table: Salida de ``temperature_table``.
-        variation: Salida de ``variation_table``.
+        table: Resultado de ``temperature_table``.
+        variation: Resultado de ``variation_table``.
     """
     figure, (left, right) = plt.subplots(
         1, 2, figsize=(10, 4), layout="constrained"
@@ -124,7 +128,8 @@ def plot_temperature(table: pd.DataFrame, variation: pd.DataFrame) -> Figure:
 
     bars = right.bar(
         [str(t) for t in variation["Temperatura"]],
-        # Como número: una columna entera de None no se puede dibujar.
+        # Se utiliza un tipo numérico porque no se puede representar una
+        # columna que solo contiene valores None.
         variation["Similitud media"].astype(float),
         color="#999999",
     )

@@ -1,4 +1,4 @@
-"""Configuración de la aplicación leída del entorno y del fichero ``.env``."""
+"""Configuración de la aplicación mediante el entorno y el archivo ``.env``."""
 
 from functools import lru_cache
 from pathlib import Path
@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     # Conversación
     history_max_tokens: int = Field(default=2000, ge=0)
 
-    # Herramientas (function calling)
+    # Herramientas y llamadas a funciones
     weather_api_url: str = "https://api.open-meteo.com/v1/forecast"
     weather_timeout_s: float = Field(default=5, gt=0)
     weather_max_retries: int = Field(default=2, ge=0)
@@ -62,7 +62,7 @@ class Settings(BaseSettings):
     chunk_size: int = Field(default=800, gt=0)
     chunk_overlap: int = Field(default=120, ge=0, validate_default=True)
 
-    # Base vectorial: sin URL, Qdrant se ejecuta en local en ``qdrant_dir``.
+    # Si se omite la URL, Qdrant utiliza el directorio local ``qdrant_dir``.
     qdrant_url: str | None = None
     qdrant_collection: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1)
@@ -86,7 +86,7 @@ class Settings(BaseSettings):
     @field_validator("openai_api_key", mode="before")
     @classmethod
     def _strip_api_key(cls, value: Any) -> Any:
-        """Quita los espacios y saltos de línea que rodean la clave."""
+        """Elimina espacios y saltos de línea en los extremos de la clave."""
         if isinstance(value, str):
             return value.strip() or None
         return value
@@ -94,7 +94,7 @@ class Settings(BaseSettings):
     @field_validator("api_url", "qdrant_url", mode="before")
     @classmethod
     def _blank_as_none(cls, value: Any) -> Any:
-        """Convierte en ``None`` los valores opcionales en blanco."""
+        """Sustituye por ``None`` los valores opcionales en blanco."""
         if isinstance(value, str) and not value.strip():
             return None
         return value

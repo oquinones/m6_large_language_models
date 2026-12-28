@@ -1,4 +1,4 @@
-"""Compara las zonas y lugares detectados con los que debe tener la guía."""
+"""Contrasta las zonas y los lugares detectados con la estructura prevista."""
 
 import logging
 from collections import Counter
@@ -19,14 +19,15 @@ def load_structure(path: Path) -> Outline | None:
     """Devuelve las zonas y los lugares que debe tener la guía.
 
     Argumentos:
-        path: Fichero YAML con una lista bajo ``zones``, en la que cada
+        path: Archivo YAML con una lista en la clave ``zones``, en la que cada
             entrada tiene un ``name`` y una lista de ``places``.
 
     Devuelve:
-        Zonas en orden, o ``None`` si el fichero no existe.
+        Zonas en orden de lectura o ``None`` si el archivo no existe.
 
-    Lanza:
-        ConfigurationError: El fichero no se puede leer o tiene otra forma.
+    Excepciones:
+        ConfigurationError: El archivo no se puede leer o su estructura es
+            incorrecta.
     """
     if not path.exists():
         logger.warning(
@@ -53,15 +54,15 @@ def load_structure(path: Path) -> Outline | None:
 
 
 def check_outline(found: Outline, expected: Outline, path: Path) -> None:
-    """Exige que las zonas y lugares encontrados sean justo los esperados.
+    """Verifica que las zonas y los lugares coincidan con los previstos.
 
     Argumentos:
         found: Zonas y lugares reconocidos en el PDF.
-        expected: Zonas y lugares enumerados en el fichero de estructura.
-        path: Fichero de estructura, citado en el mensaje de error.
+        expected: Zonas y lugares enumerados en el archivo de estructura.
+        path: Archivo de estructura, citado en el mensaje de error.
 
-    Lanza:
-        IngestionError: Falta algo, sobra algo o el orden no coincide.
+    Excepciones:
+        IngestionError: Hay elementos ausentes, adicionales o fuera de orden.
     """
     if found == expected:
         return
@@ -87,7 +88,7 @@ def check_outline(found: Outline, expected: Outline, path: Path) -> None:
 
 
 def _is_zone_entry(entry: object) -> bool:
-    """Indica si una entrada del fichero describe una zona."""
+    """Indica si una entrada del archivo describe una zona."""
     if not isinstance(entry, dict):
         return False
     places = entry.get("places")
@@ -99,7 +100,7 @@ def _is_zone_entry(entry: object) -> bool:
 
 
 def _describe(outline: Outline) -> list[str]:
-    """Nombra en orden todas las zonas y lugares de un esquema."""
+    """Enumera las zonas y los lugares en el orden del esquema."""
     names = []
     for zone, places in outline:
         names.append(f"zona «{zone}»")

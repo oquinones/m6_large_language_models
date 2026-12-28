@@ -40,7 +40,7 @@ from rag_tenerife.retrieval.store import (
     write_pointer,
 )
 
-# Espacio de nombres fijo de los identificadores de punto; no cambiar.
+# El espacio de nombres de los identificadores de punto debe permanecer fijo.
 _ID_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "rag-tenerife/chunks")
 _CHUNK_ADAPTER = TypeAdapter(Chunk)
 _CHUNK_FIELDS = frozenset(item.name for item in fields(Chunk))
@@ -55,30 +55,35 @@ def index_chunks(
     dense_embeddings: Embeddings | None = None,
     sparse_embeddings: SparseEmbeddings | None = None,
 ) -> IndexSummary:
-    """Publica un índice con exactamente los fragmentos de ``chunks.jsonl``.
+    """Publica un índice con los fragmentos de ``chunks.jsonl``.
 
-    Todos los embeddings se calculan antes de abrir Qdrant. Los puntos se
-    escriben en un sitio nuevo (una subcarpeta de ``qdrant_dir`` en local, una
-    colección en un servidor) y solo cuando está completo se publica: un
-    fallo, una interrupción o la muerte del proceso anteriores dejan el índice
-    anterior como estaba. Después se borra lo que ya no se usa. Cada fragmento
-    tiene siempre el mismo identificador.
+    Los vectores se calculan antes de abrir Qdrant. Cada fragmento conserva un
+    identificador estable. Los puntos se almacenan en un nuevo subdirectorio de
+    ``qdrant_dir`` en modo local o en una nueva colección en el servidor.
+
+    El índice se publica cuando está completo. Si se produce un error, una
+    interrupción o una finalización inesperada del proceso antes de la
+    publicación, el índice anterior permanece intacto. Después se eliminan los
+    recursos obsoletos.
 
     Argumentos:
         settings: Rutas, colección y modelo de embeddings.
-        client: Cliente de Qdrant ya abierto; se usa como un servidor y no se
-            cierra. Por defecto se abre lo que indiquen los ajustes.
-        dense_embeddings: Embeddings densos; por defecto los de OpenAI.
-        sparse_embeddings: Embeddings dispersos; por defecto BM25.
+        client: Cliente de Qdrant abierto. Se trata como una conexión a un
+            servidor y se mantiene abierto. Si se omite, se utiliza la
+            configuración del proyecto.
+        dense_embeddings: Generador de vectores densos. Por defecto, se utiliza
+            OpenAI.
+        sparse_embeddings: Generador de vectores dispersos. Por defecto, se
+            utiliza BM25.
 
     Devuelve:
-        Número de fragmentos indexados y colección.
+        Número de fragmentos indexados y nombre de la colección.
 
-    Lanza:
-        RetrievalError: Falta ``chunks.jsonl`` o no es válido, fallan los
-            embeddings, hay otra indexación local en marcha o no se puede
-            escribir en Qdrant.
-        ConfigurationError: No hay clave de OpenAI.
+    Excepciones:
+        RetrievalError: Falta ``chunks.jsonl``, el archivo no es válido, falla
+            el cálculo de vectores, hay otra indexación local en curso o no se
+            puede escribir en Qdrant.
+        ConfigurationError: Falta la clave de OpenAI.
     """
     chunks = load_chunks(settings.processed_dir / CHUNKS_FILE_NAME)
     if dense_embeddings is None:
@@ -106,11 +111,11 @@ def index_chunks(
 
 
 def load_chunks(path: Path) -> list[Chunk]:
-    """Lee el fichero de fragmentos, un objeto JSON por línea.
+    """Lee los fragmentos del archivo, con un objeto JSON por línea.
 
-    Lanza:
-        RetrievalError: El fichero no existe, no se puede leer, está vacío o
-            alguna línea no es un fragmento válido o repite identificador.
+    Excepciones:
+        RetrievalError: El archivo no existe, no se puede leer, está vacío o
+            contiene fragmentos inválidos o identificadores duplicados.
     """
     if not path.is_file():
         raise RetrievalError(
@@ -124,7 +129,8 @@ def load_chunks(path: Path) -> list[Chunk]:
 
     chunks: list[Chunk] = []
     seen: set[str] = set()
-    # No ``splitlines``: el texto puede llevar separadores de línea Unicode.
+    # Se evita ``splitlines`` porque el texto puede contener separadores de
+    # línea Unicode.
     for number, line in enumerate(content.split("\n"), start=1):
         if not line.strip():
             continue
@@ -142,7 +148,7 @@ def load_chunks(path: Path) -> list[Chunk]:
 
 
 def _parse_chunk(line: str, where: str) -> Chunk:
-    """Convierte una línea del fichero en un fragmento."""
+    """Convierte una línea del archivo en un fragmento."""
     try:
         data = json.loads(line)
         if not isinstance(data, dict) or set(data) != _CHUNK_FIELDS:
@@ -169,8 +175,9 @@ def _build_points(
         dense_vectors: list[list[float]] = dense.embed_documents(texts)
         sparse_vectors: list[SparseVector] = sparse.embed_documents(texts)
     except Exception as error:
-        # Solo el tipo y sin encadenar: el mensaje de OpenAI puede repetir
-        # parte de la clave y saldría en la traza.
+        # Solo se registra el tipo de error, sin encadenar la excepción
+        # original. El mensaje de OpenAI podría exponer parte de la clave en la
+        # traza.
         raise RetrievalError(
             "No se han podido calcular los embeddings "
             f"({type(error).__name__}). Revisa la clave, la conexión y la "
@@ -207,7 +214,7 @@ def _build_points(
 def _index_locally(
     settings: Settings, points: list[models.PointStruct]
 ) -> None:
-    """Construye un Qdrant nuevo en su subcarpeta y lo publica."""
+    """Crea un índice local de Qdrant en un subdirectorio y lo publica."""
     root = settings.qdrant_dir
     with indexing_lock(root):
         folder = root / new_folder_name()
@@ -217,7 +224,7 @@ def _index_locally(
         except BaseException:
             _remove_folder(folder)
             raise
-        # Si falla la publicación no se borra ``folder``: lo hará la
+        # Si falla la publicación, el directorio ``folder`` se elimina en la
         # siguiente indexación.
         write_pointer(
             root, IndexPointer(folder.name, settings.embedding_model)
@@ -239,12 +246,12 @@ def _index_on_server(
     except BaseException:
         _delete_collection(client, target)
         raise
-    # Si falla la publicación no se borra ``target``: no se sabe si el alias
-    # ha llegado a cambiar.
+    # Si falla la publicación, se conserva ``target`` porque se desconoce si el
+    # alias llegó a cambiar.
     replaced = alias_target(client, alias)
     _publish(client, alias, target, replaced)
-    # Solo se borra la que se acaba de sustituir: cualquier otra puede ser la
-    # que está construyendo otra indexación.
+    # Solo se elimina la colección sustituida. Otra colección podría pertenecer
+    # a una indexación en curso.
     if replaced is not None and is_version_name(replaced, alias):
         _delete_replaced(client, alias, replaced)
 
@@ -261,7 +268,8 @@ def _write_collection(
                 distance=models.Distance.COSINE,
             )
         },
-        # Sin el modificador IDF las palabras comunes pesan como las raras.
+        # El modificador IDF da más peso a los términos que aparecen en menos
+        # fragmentos de la colección.
         sparse_vectors_config={
             SPARSE_VECTOR_NAME: models.SparseVectorParams(
                 modifier=models.Modifier.IDF
@@ -306,7 +314,7 @@ def _delete_replaced(client: QdrantClient, alias: str, name: str) -> None:
 
 
 def _delete_collection(client: QdrantClient, name: str) -> None:
-    """Borra una colección; si no puede, solo avisa."""
+    """Elimina una colección y avisa si la operación falla."""
     try:
         client.delete_collection(name)
     except Exception as error:
@@ -316,7 +324,7 @@ def _delete_collection(client: QdrantClient, name: str) -> None:
 
 
 def _remove_old_folders(root: Path, keep: str) -> None:
-    """Borra las subcarpetas de índices anteriores; no toca nada más."""
+    """Elimina únicamente los subdirectorios de los índices anteriores."""
     try:
         for path in root.iterdir():
             if (
@@ -336,7 +344,7 @@ def _remove_old_folders(root: Path, keep: str) -> None:
 
 
 def _remove_folder(folder: Path) -> None:
-    """Borra la subcarpeta de un índice; si no puede, solo avisa."""
+    """Elimina el directorio del índice y avisa si la operación falla."""
     try:
         shutil.rmtree(folder)
     except FileNotFoundError:

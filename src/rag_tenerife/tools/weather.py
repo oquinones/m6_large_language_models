@@ -20,15 +20,16 @@ logger = logging.getLogger(__name__)
 
 CANARY_TIMEZONE = ZoneInfo("Atlantic/Canary")
 
-# Sin ``type``, para que el esquema JSON no use una referencia.
+# Se omite ``type`` para evitar una referencia en el esquema JSON.
 Area = Literal["santa_cruz", "norte", "sur", "teide"]
-# Recibe nada y devuelve el instante actual, con zona horaria.
+# Devuelve la fecha y la hora actuales con la zona horaria, sin recibir
+# argumentos.
 type Clock = Callable[[], dt.datetime]
 
 
 @dataclass(frozen=True)
 class _Location:
-    """Punto para el que se pide el pronóstico de una zona."""
+    """Punto de referencia para el pronóstico de una zona."""
 
     name: str
     latitude: float
@@ -44,7 +45,7 @@ _LOCATIONS = {
     ),
 }
 
-# Campo de Open-Meteo de cada dato del pronóstico.
+# Correspondencia entre los datos del pronóstico y los campos de Open-Meteo.
 _DAILY_FIELDS = {
     "sky": "weather_code",
     "temperature_max_c": "temperature_2m_max",
@@ -126,11 +127,11 @@ class WeatherForecast:
 
 
 class _TransientError(Exception):
-    """Fallo de la API que merece otro intento."""
+    """Error transitorio de la API que permite repetir la solicitud."""
 
 
 class WeatherClient:
-    """Consulta el pronóstico, con reintentos y registro de cada intento."""
+    """Consulta el pronóstico y registra todos los intentos."""
 
     def __init__(
         self,
@@ -140,13 +141,15 @@ class WeatherClient:
         clock: Clock | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
-        """Guarda los ajustes y las dependencias que se quieran sustituir.
+        """Inicializa el cliente meteorológico y sus dependencias.
 
         Argumentos:
             settings: URL, tiempos de espera, reintentos y días admitidos.
-            http_client: Cliente HTTP; por defecto se crea al usarlo.
-            clock: Instante actual con zona horaria; por defecto el real.
-            sleep: Espera entre reintentos, en segundos.
+            http_client: Cliente HTTP. Si se omite, se crea en el primer uso.
+            clock: Función que devuelve la fecha y la hora con la zona horaria.
+                Por defecto, consulta el reloj del sistema.
+            sleep: Función de espera entre reintentos. Recibe la duración en
+                segundos.
         """
         self._settings = settings
         self._http_client = http_client
@@ -164,15 +167,16 @@ class WeatherClient:
         *,
         today: dt.date | None = None,
     ) -> WeatherForecast:
-        """Devuelve el pronóstico de un día en una zona.
+        """Devuelve el pronóstico para un día y una zona determinados.
 
-        Solo se reintentan los fallos transitorios (tiempo de espera,
-        conexión, 429 y 5xx), con una espera que se duplica cada vez. El
-        rango se cuenta desde ``today``; por defecto, la fecha actual.
+        Solo se repite la solicitud si se agota el tiempo de espera, falla la
+        conexión o se recibe un código HTTP 429 o 5xx. El tiempo de espera
+        entre intentos se duplica con cada reintento. El intervalo comienza en
+        ``today``, cuyo valor predeterminado es la fecha actual.
 
-        Lanza:
-            WeatherError: La fecha está fuera del rango admitido, la API no
-                responde o su respuesta no sirve.
+        Excepciones:
+            WeatherError: La fecha queda fuera del intervalo admitido, la API
+                no responde o la respuesta no es válida.
         """
         self.check_range(date, area, today=today)
         attempts = self._settings.weather_max_retries + 1
@@ -200,12 +204,13 @@ class WeatherClient:
     def check_range(
         self, date: dt.date, area: str, *, today: dt.date | None = None
     ) -> None:
-        """Rechaza, sin llamar a la API, los días sin pronóstico.
+        """Rechaza las fechas sin pronóstico antes de consultar la API.
 
-        El rango se cuenta desde ``today``; por defecto, la fecha actual.
+        El intervalo comienza en ``today``, cuyo valor predeterminado es la
+        fecha actual.
 
-        Lanza:
-            WeatherError: La fecha está fuera del rango admitido.
+        Excepciones:
+            WeatherError: La fecha queda fuera del intervalo admitido.
         """
         today = today or self.today()
         last = today + dt.timedelta(self._settings.weather_max_forecast_days)
@@ -224,11 +229,12 @@ class WeatherClient:
         raise WeatherError("out_of_range", message)
 
     def _request(self, date: dt.date, area: Area) -> WeatherForecast:
-        """Hace una petición y convierte la respuesta en un pronóstico.
+        """Envía una solicitud y convierte la respuesta en un pronóstico.
 
-        Lanza:
-            _TransientError: Conviene repetir la petición.
-            WeatherError: Repetirla no serviría.
+        Excepciones:
+            _TransientError: El error es transitorio y se puede repetir la
+                solicitud.
+            WeatherError: El error no admite reintentos.
         """
         if self._http_client is None:
             self._http_client = httpx.Client()
@@ -284,7 +290,7 @@ class WeatherClient:
         error: str | None,
         start: float,
     ) -> None:
-        """Registra un intento, con su resultado o su error y su duración."""
+        """Registra la duración de cada intento y su resultado o error."""
         logger.log(
             logging.INFO if error is None else logging.WARNING,
             "get_weather fecha=%s zona=%s intento=%d/%d %s duración=%.2fs",
@@ -300,10 +306,10 @@ class WeatherClient:
 def _parse_forecast(
     response: httpx.Response, date: dt.date, area: Area
 ) -> WeatherForecast:
-    """Extrae del JSON los datos del día pedido.
+    """Extrae del JSON los datos del día solicitado.
 
-    Lanza:
-        WeatherError: No es JSON o falta algún dato.
+    Excepciones:
+        WeatherError: El contenido no es JSON válido o faltan datos.
     """
     try:
         daily = response.json()["daily"]
@@ -318,7 +324,7 @@ def _parse_forecast(
         KeyError,
         IndexError,
         TypeError,
-        # Un entero que no cabe en un float.
+        # El entero supera el intervalo de valores que admite el tipo float.
         OverflowError,
     ) as error:
         raise WeatherError(
@@ -337,10 +343,12 @@ def _parse_forecast(
 
 
 def _number(value: Any) -> float:
-    """Exige un número finito: ``null`` es un dato que falta.
+    """Comprueba que el valor sea un número finito.
 
-    Lanza:
-        ValueError: No lo es.
+    El valor ``null`` indica que falta el dato.
+
+    Excepciones:
+        ValueError: El valor no es un número finito.
     """
     if type(value) not in (int, float) or not math.isfinite(value):
         raise ValueError("missing value")

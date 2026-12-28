@@ -1,4 +1,4 @@
-"""Datos que se pasan entre los pasos de la ingesta."""
+"""Estructuras de datos compartidas por las etapas de la ingesta."""
 
 from dataclasses import dataclass, field
 
@@ -21,12 +21,12 @@ class TextLine:
         x0: Borde izquierdo de la línea.
         y0: Borde superior de la línea.
         y1: Borde inferior de la línea.
-        text: Texto con los espacios colapsados, nunca vacío.
+        text: Texto no vacío con los espacios consecutivos reducidos a uno.
         size: Tamaño de letra del texto que sigue a la viñeta.
-        bold: Si todos los caracteres visibles están en negrita.
-        bullet: Marca de lista que abre la línea, vacía si no la hay.
+        bold: Indica si todos los caracteres visibles están en negrita.
+        bullet: Viñeta inicial o cadena vacía si no hay viñeta.
         lead_bold: Texto en negrita que abre la línea, tras la viñeta.
-        links: Enlaces sobre partes de ``text``.
+        links: Enlaces asociados a segmentos de ``text``.
     """
 
     page: int
@@ -43,7 +43,7 @@ class TextLine:
 
 @dataclass(frozen=True)
 class ImageItem:
-    """Imagen situada en una página, con el fichero en el que se guarda."""
+    """Imagen de una página y archivo en el que se guarda."""
 
     page: int
     x0: float
@@ -71,7 +71,7 @@ type Outline = list[tuple[str, tuple[str, ...]]]
 
 @dataclass
 class Section:
-    """Todo lo que la guía dice sobre un lugar.
+    """Contenido de la guía correspondiente a un lugar.
 
     Atributos:
         zone: Zona a la que pertenece el lugar.
@@ -80,7 +80,7 @@ class Section:
         pages: ``(start, end, page)`` de cada línea de origen dentro de
             ``text``.
         links: Enlaces sobre partes de ``text``.
-        images: ``(offset, name, page)``, donde offset es la posición de la
+        images: ``(offset, name, page)``, donde ``offset`` es la posición de la
             imagen.
         link_areas: ``(offset, url)`` de los enlaces que no abarcan texto.
     """
@@ -96,7 +96,7 @@ class Section:
 
 @dataclass(frozen=True)
 class Link:
-    """Enlace de la guía: texto ancla, que puede estar vacío, y dirección."""
+    """Enlace de la guía con su dirección y un texto de anclaje opcional."""
 
     text: str
     url: str
@@ -104,9 +104,9 @@ class Link:
 
 @dataclass(frozen=True)
 class ImageRef:
-    """Imagen guardada y la página de la guía en la que está.
+    """Imagen guardada y página de origen en la guía.
 
-    ``path`` es relativa a la carpeta de datos procesados.
+    La ruta ``path`` es relativa al directorio de datos procesados.
     """
 
     path: str
@@ -115,10 +115,10 @@ class ImageRef:
 
 @dataclass(frozen=True)
 class Chunk:
-    """Fragmento de un lugar, listo para indexar.
+    """Fragmento de un lugar listo para su indexación.
 
-    ``page_start`` y ``page_end`` son solo las páginas del texto; cada imagen
-    lleva su propia página.
+    Los campos ``page_start`` y ``page_end`` delimitan las páginas del texto.
+    Cada imagen indica por separado su página de origen.
     """
 
     chunk_id: str
@@ -133,7 +133,7 @@ class Chunk:
 
 @dataclass(frozen=True)
 class IngestionSummary:
-    """Lo que ha producido una ejecución de la ingesta."""
+    """Resumen de los resultados de la ingesta."""
 
     chunks: int
     images: int

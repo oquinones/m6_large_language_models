@@ -1,6 +1,7 @@
-"""Métricas de recuperación: funciones puras sobre identificadores.
+"""Funciones puras para calcular métricas a partir de identificadores.
 
-``ranking`` es la lista de fragmentos recuperados, del mejor al peor.
+La lista ``ranking`` contiene los fragmentos recuperados en orden decreciente
+de relevancia.
 """
 
 from collections.abc import Sequence, Set
@@ -9,7 +10,10 @@ from collections.abc import Sequence, Set
 def first_relevant_rank(
     ranking: Sequence[str], relevant: Set[str]
 ) -> int | None:
-    """Posición (desde 1) del primer fragmento relevante, o ``None``."""
+    """Devuelve la posición del primer fragmento relevante o ``None``.
+
+    Las posiciones se numeran a partir de 1.
+    """
     for position, chunk_id in enumerate(ranking, start=1):
         if chunk_id in relevant:
             return position
@@ -17,12 +21,15 @@ def first_relevant_rank(
 
 
 def hit_at_k(ranking: Sequence[str], relevant: Set[str], k: int) -> float:
-    """1 si algún fragmento relevante está entre los ``k`` primeros."""
+    """Devuelve 1 si hay un resultado relevante entre los primeros ``k``."""
     return float(first_relevant_rank(ranking[:k], relevant) is not None)
 
 
 def reciprocal_rank(ranking: Sequence[str], relevant: Set[str]) -> float:
-    """Inverso de la posición del primer relevante; 0 si no aparece."""
+    """Devuelve el inverso de la posición del primer fragmento relevante.
+
+    Si no se recupera ninguno, devuelve 0.
+    """
     rank = first_relevant_rank(ranking, relevant)
     return 0.0 if rank is None else 1 / rank
 
@@ -30,13 +37,13 @@ def reciprocal_rank(ranking: Sequence[str], relevant: Set[str]) -> float:
 def recall_at_k(
     ranking: Sequence[str], groups: Sequence[Set[str]], k: int
 ) -> float:
-    """Parte de los datos esperados presentes en los ``k`` primeros.
+    """Calcula la proporción de datos en los primeros ``k`` resultados.
 
-    Cada elemento de ``groups`` son los fragmentos que contienen un dato; el
-    dato cuenta si se recupera cualquiera de ellos.
+    Cada elemento de ``groups`` agrupa los fragmentos que contienen un mismo
+    dato. Basta con recuperar uno de ellos para contabilizar el dato.
 
-    Lanza:
-        ValueError: No hay ningún dato esperado.
+    Excepciones:
+        ValueError: No se ha especificado ningún dato esperado.
     """
     if not groups:
         raise ValueError("groups must not be empty")

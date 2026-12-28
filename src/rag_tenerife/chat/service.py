@@ -50,17 +50,18 @@ from rag_tenerife.tools.weather import WeatherClient
 
 logger = logging.getLogger(__name__)
 
-# Recibe la consulta y devuelve los fragmentos, del mejor al peor.
+# Devuelve los fragmentos ordenados por relevancia para la consulta recibida.
 type Retriever = Callable[[str], list[SearchResult]]
 
-# Pide la respuesta al modelo: genera el texto que haya que transmitir y
-# devuelve el mensaje completo.
+# Solicita la respuesta al modelo, transmite el texto y devuelve el mensaje
+# completo.
 type _ModelCall = Callable[
     [Any, list[BaseMessage]], Generator[str, None, AIMessage]
 ]
 
-# Qdrant local admite un solo cliente por carpeta, también dentro del mismo
-# proceso: las sesiones que lo comparten buscan por turnos.
+# Qdrant en modo local admite un solo cliente por directorio, incluso dentro de
+# un mismo proceso. Las sesiones que comparten el índice realizan las búsquedas
+# de forma secuencial.
 _LOCAL_INDEX_LOCK = threading.Lock()
 
 _QUOTES = ('""', "«»", "“”")
@@ -68,14 +69,16 @@ _QUOTES = ('""', "«»", "“”")
 
 @dataclass(frozen=True)
 class ChatAnswer:
-    """Lo que produce un turno.
+    """Resultado de un turno de conversación.
 
     Atributos:
-        answer: Respuesta, con las citas ``[n]``.
+        answer: Respuesta con las marcas de cita ``[n]``.
         sources: Fragmentos citados, ordenados por número.
-        search_query: Consulta con la que se ha buscado en la guía.
-        truncated: Si la respuesta se cortó por ``llm_max_tokens``.
-        tool_calls: Llamadas a herramientas, en orden, con lo que devolvieron.
+        search_query: Consulta utilizada para buscar información en la guía.
+        truncated: Indica si se alcanzó el límite ``llm_max_tokens`` y se
+            interrumpió la respuesta.
+        tool_calls: Llamadas a herramientas y sus resultados, en orden de
+            ejecución.
     """
 
     answer: str
@@ -87,25 +90,25 @@ class ChatAnswer:
 
 @dataclass(frozen=True)
 class TextDelta:
-    """Trozo de texto del modelo, tal como llega."""
+    """Fragmento de texto recibido del modelo, sin procesar."""
 
     text: str
 
 
 @dataclass(frozen=True)
 class ToolsRequested:
-    """El modelo pide herramientas y todavía no hay respuesta.
+    """Solicitud de herramientas previa a la respuesta del modelo.
 
-    El texto recibido hasta ahora no forma parte de ella.
+    El texto recibido hasta este momento se descarta.
     """
 
 
 class ChatService:
-    """Responde preguntas sobre la guía dentro de una conversación.
+    """Gestiona las preguntas sobre la guía en una conversación.
 
-    No guarda estado de ninguna sesión: cada una tiene su ``Conversation``.
-    El modelo, los embeddings y el contador de tokens se crean al usarlos por
-    primera vez y se reutilizan.
+    Cada sesión conserva su propio estado en un objeto ``Conversation``. El
+    servicio crea el modelo, los generadores de vectores y el contador de
+    tokens en el primer uso y los reutiliza en las consultas posteriores.
     """
 
     def __init__(
@@ -117,14 +120,16 @@ class ChatService:
         token_counter: TokenCounter | None = None,
         weather: WeatherClient | None = None,
     ) -> None:
-        """Guarda los ajustes y las dependencias que se quieran sustituir.
+        """Guarda la configuración y las dependencias del servicio.
 
         Argumentos:
-            settings: Modelo, clave, índice y límite del historial.
-            llm: Modelo de chat; por defecto el de OpenAI.
-            retriever: Búsqueda; por defecto la híbrida sobre el índice.
-            token_counter: Contador del historial; por defecto el de tiktoken.
-            weather: Cliente del pronóstico; por defecto el de Open-Meteo.
+            settings: Modelo, clave de API, índice y límite del historial.
+            llm: Modelo de chat. Por defecto, se utiliza el de OpenAI.
+            retriever: Función de búsqueda. Por defecto, realiza una búsqueda
+                híbrida en el índice.
+            token_counter: Contador de tokens del historial. Por defecto, se
+                utiliza tiktoken.
+            weather: Cliente meteorológico. Por defecto, se utiliza Open-Meteo.
         """
         self._settings = settings
         self._llm = llm
@@ -135,42 +140,46 @@ class ChatService:
         self._sparse_embeddings = None
 
     def ask(self, question: str, conversation: Conversation) -> ChatAnswer:
-        """Responde y añade el turno a la conversación.
+        """Responde a la pregunta y añade el turno a la conversación.
 
-        Si algo falla, la conversación no cambia.
+        Si se produce un error, la conversación permanece intacta.
 
-        Lanza:
-            ChatError: La pregunta está vacía, falla el modelo o no devuelve
-                texto.
-            ConfigurationError: No hay clave de OpenAI.
-            RetrievalError: No hay índice o no se puede buscar en él.
+        Excepciones:
+            ChatError: La pregunta está vacía, el modelo falla o la respuesta
+                carece de texto.
+            ConfigurationError: Falta la clave de OpenAI.
+            RetrievalError: El índice no existe o no se puede consultar.
         """
-        # Sin transmisión, lo último que se genera es la respuesta.
+        # Sin transmisión progresiva, el último valor generado es la respuesta
+        # completa.
         *_, answer = self._run_turn(question, conversation, _invoke_whole)
         return answer
 
     def ask_stream(
         self, question: str, conversation: Conversation
     ) -> Iterator[TextDelta | ToolsRequested | ChatAnswer]:
-        """Como ``ask``, pero entrega la respuesta según la genera el modelo.
+        """Entrega la respuesta a medida que el modelo la genera.
 
-        No hace nada hasta que se itera. Genera:
+        La ejecución comienza al iniciar la iteración. El generador produce los
+        siguientes eventos.
 
-        - ``TextDelta`` por cada trozo de texto, sin procesar.
-        - ``ToolsRequested`` cuando una ronda pide herramientas, antes de
-          ejecutarlas. El texto anterior se descarta.
-        - ``ChatAnswer`` al final, igual que el de ``ask``. Su ``answer``
-          sustituye al texto transmitido, que puede traer citas inexistentes
-          o sin normalizar.
+        - ``TextDelta`` contiene cada fragmento de texto sin procesar.
 
-        El turno se añade a la conversación justo antes del ``ChatAnswer``;
-        si algo falla o se deja de iterar antes, no cambia.
+        - ``ToolsRequested`` indica que el modelo solicitó herramientas. Se
+          emite antes de ejecutarlas y se descarta el texto anterior.
 
-        Lanza, al iterar:
-            ChatError: La pregunta está vacía, falla el modelo o no devuelve
-                texto.
-            ConfigurationError: No hay clave de OpenAI.
-            RetrievalError: No hay índice o no se puede buscar en él.
+        - ``ChatAnswer`` contiene la respuesta final, procesada como en
+          ``ask``. Su campo ``answer`` sustituye al texto provisional, que
+          puede incluir citas inexistentes o sin normalizar.
+
+        El turno se añade justo antes de emitir ``ChatAnswer``. Si la iteración
+        falla o se interrumpe antes, la conversación permanece intacta.
+
+        Excepciones durante la iteración:
+            ChatError: La pregunta está vacía, el modelo falla o la respuesta
+                carece de texto.
+            ConfigurationError: Falta la clave de OpenAI.
+            RetrievalError: El índice no existe o no se puede consultar.
         """
         for event in self._run_turn(question, conversation, stream_llm):
             yield TextDelta(event) if isinstance(event, str) else event
@@ -181,10 +190,10 @@ class ChatService:
         conversation: Conversation,
         call_model: _ModelCall,
     ) -> Iterator[str | ToolsRequested | ChatAnswer]:
-        """Responde un turno pidiendo la respuesta con ``call_model``.
+        """Gestiona un turno mediante ``call_model``.
 
-        Genera el texto que entregue ``call_model``, un ``ToolsRequested`` por
-        cada ronda de herramientas y, por último, el ``ChatAnswer``.
+        Emite el texto que produce ``call_model``, un evento ``ToolsRequested``
+        por cada ronda de herramientas y, al final, un evento ``ChatAnswer``.
         """
         question = question.strip()
         if not question:
@@ -200,8 +209,8 @@ class ChatService:
         query = self._search_query(history, question)
         results = self._retriever(query)
         tooled_llm = bind_tools(self._llm, [GET_WEATHER_TOOL])
-        # La misma fecha para el prompt y para validar las llamadas, aunque
-        # el turno pase de medianoche.
+        # Se utiliza la misma fecha para las instrucciones y la validación de
+        # las llamadas, incluso si el turno se prolonga hasta el día siguiente.
         today = None if tooled_llm is None else self._weather.today()
         messages = build_answer_messages(
             history, question, results, today=today
@@ -234,11 +243,11 @@ class ChatService:
         None,
         tuple[AIMessage, tuple[ToolCallRecord, ...]],
     ]:
-        """Genera la respuesta, ejecutando las herramientas que pida.
+        """Genera la respuesta y ejecuta las herramientas solicitadas.
 
-        Tras ``tool_max_rounds`` rondas de llamadas, la respuesta se pide al
-        modelo sin herramientas. Si el servicio del tiempo no responde, no se
-        vuelve a consultar en el mismo turno.
+        Tras ``tool_max_rounds`` rondas, se solicita una respuesta al modelo
+        sin ofrecerle herramientas. Si el servicio meteorológico no responde,
+        se omiten las consultas posteriores al servicio durante ese turno.
         """
         messages = list(messages)
         records: list[ToolCallRecord] = []
@@ -251,8 +260,8 @@ class ChatService:
                     return reply, tuple(records)
                 yield ToolsRequested()
                 messages.append(reply)
-                # Cada llamada necesita su respuesta, o la API rechaza la
-                # siguiente petición.
+                # Cada llamada requiere una respuesta para que la API acepte la
+                # solicitud siguiente.
                 for call in calls:
                     # Los argumentos que no son JSON llegan como texto.
                     record = run_tool_call(
@@ -276,10 +285,10 @@ class ChatService:
         return reply, tuple(records)
 
     def _search_query(self, history: list[BaseMessage], question: str) -> str:
-        """Reescribe con el historial la pregunta que se va a buscar.
+        """Reformula la pregunta a partir del historial antes de la búsqueda.
 
-        Sin historial, o si la reescritura falla, sale vacía o se corta, se
-        busca la pregunta original.
+        Se busca la pregunta original si no hay historial o si la reformulación
+        falla, queda vacía o se interrumpe.
         """
         if not history:
             return question
@@ -321,13 +330,13 @@ class ChatService:
 def _invoke_whole(
     llm: Any, messages: list[BaseMessage]
 ) -> Generator[str, None, AIMessage]:
-    """``invoke_llm`` con la forma de ``stream_llm``: no transmite texto."""
+    """Adapta ``invoke_llm`` a ``stream_llm`` sin transmitir texto."""
     yield from ()
     return invoke_llm(llm, messages)
 
 
 def _unquote(text: str) -> str:
-    """Quita las comillas que rodean todo el texto."""
+    """Elimina las comillas que encierran el texto completo."""
     for opening, closing in _QUOTES:
         if len(text) > 1 and text[0] == opening and text[-1] == closing:
             return text[1:-1].strip()

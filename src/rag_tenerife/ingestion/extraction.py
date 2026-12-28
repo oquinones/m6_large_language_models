@@ -15,20 +15,21 @@ from rag_tenerife.ingestion.models import (
     TextLine,
 )
 
-# Las ligaduras se separan en letras sueltas y las imágenes se leen aparte.
+# Las ligaduras se descomponen en letras individuales y las imágenes se
+# procesan por separado.
 _TEXT_FLAGS = pymupdf.TEXTFLAGS_RAWDICT & ~(
     pymupdf.TEXT_PRESERVE_LIGATURES | pymupdf.TEXT_PRESERVE_IMAGES
 )
 
 _BULLETS = {"•", "▪", "-", "o"}
-# Word dibuja el segundo nivel de lista con una letra "o", que se lee como la
-# conjunción disyuntiva del español.
+# Word utiliza la letra «o» como viñeta de segundo nivel. Al extraer el texto,
+# se puede confundir con la conjunción disyuntiva.
 _BULLET_OUTPUT = {"o": "◦"}
 
 
 @dataclass
 class _Char:
-    """Carácter con su estilo y el enlace que tiene encima, si lo hay."""
+    """Carácter con su estilo y el enlace asociado, si lo hay."""
 
     value: str
     bold: bool
@@ -38,7 +39,7 @@ class _Char:
 
 @dataclass
 class _Row:
-    """Líneas en bruto de una página que comparten la misma altura."""
+    """Líneas de una página situadas a la misma altura, sin procesar."""
 
     y0: float
     y1: float
@@ -46,16 +47,16 @@ class _Row:
 
 
 def extract_items(pdf_path: Path) -> list[Item]:
-    """Devuelve líneas, imágenes y enlaces sin texto en orden de lectura.
+    """Extrae líneas, imágenes y enlaces sin texto en orden de lectura.
 
     Argumentos:
-        pdf_path: PDF que se va a leer.
+        pdf_path: Ruta del archivo PDF que se va a leer.
 
     Devuelve:
         Elementos ordenados por página, altura y posición horizontal.
 
-    Lanza:
-        IngestionError: El fichero no existe o no se puede leer como PDF.
+    Excepciones:
+        IngestionError: El archivo no existe o no se puede leer como PDF.
     """
     if not pdf_path.is_file():
         raise IngestionError(f"No se encuentra el PDF: {pdf_path}")
@@ -125,10 +126,11 @@ def _link_at(areas: list[pymupdf.Rect], bbox: tuple) -> int | None:
 
 
 def _bullet_of(line: dict) -> str:
-    """Devuelve la marca de lista que abre una línea, o una cadena vacía.
+    """Devuelve la viñeta inicial de la línea o una cadena vacía.
 
-    Una marca es un tramo independiente; la letra "o" solo cuenta como marca
-    en la fuente Courier que Word usa para ella.
+    La viñeta debe ocupar un segmento independiente. La letra «o» solo se
+    considera una viñeta si aparece en la fuente Courier que utiliza Word para
+    ese fin.
     """
     for span in line["spans"]:
         text = "".join(char["c"] for char in span["chars"]).strip()
@@ -143,7 +145,7 @@ def _bullet_of(line: dict) -> str:
 
 
 def _group_rows(raw_lines: list[tuple]) -> list[_Row]:
-    """Une las líneas que se solapan en vertical, como una viñeta."""
+    """Une las líneas superpuestas en vertical, incluidas las viñetas."""
     rows: list[_Row] = []
     for bbox, chars, bullet in sorted(raw_lines, key=lambda r: r[0][1]):
         x0, y0, _, y1 = bbox
@@ -159,7 +161,7 @@ def _group_rows(raw_lines: list[tuple]) -> list[_Row]:
 
 
 def _to_text_line(row: _Row, number: int, urls: list[str]) -> TextLine:
-    """Construye una línea a partir de una fila, colapsando los espacios."""
+    """Construye una línea y reduce los espacios consecutivos a uno solo."""
     parts = sorted(row.parts, key=lambda part: part[0])
     chars: list[_Char] = []
     for _, part, _ in parts:
@@ -237,9 +239,9 @@ def _image_bytes(
 ) -> tuple[bytes, str]:
     """Devuelve el contenido y la extensión de una imagen.
 
-    Se conserva el fichero incrustado salvo que una máscara suave deje alguna
-    parte transparente. Las imágenes en línea, que no tienen objeto propio, se
-    renderizan desde la página.
+    Se conserva el archivo incrustado, salvo que una máscara suave introduzca
+    transparencias. Las imágenes en línea carecen de un objeto propio y se
+    generan a partir de la página.
     """
     xref = info["xref"]
     if not xref:

@@ -6,7 +6,7 @@ class RagTenerifeError(Exception):
 
 
 class ConfigurationError(RagTenerifeError):
-    """La configuración falta o no es válida."""
+    """La configuración está ausente o no es válida."""
 
 
 class IngestionError(RagTenerifeError):
@@ -22,9 +22,10 @@ class ChatError(RagTenerifeError):
 
 
 class WeatherError(RagTenerifeError):
-    """No se puede obtener el pronóstico.
+    """Error al obtener el pronóstico.
 
-    ``kind`` identifica el tipo de fallo para quien tenga que tratarlo.
+    El atributo ``kind`` identifica el tipo de error y permite decidir cómo
+    gestionarlo.
     """
 
     def __init__(self, kind: str, message: str) -> None:

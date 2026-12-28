@@ -25,7 +25,7 @@ from rag_tenerife.retrieval.store import (
     qdrant_errors,
 )
 
-# Candidatos que aporta cada vector a la fusión, como mínimo.
+# Número mínimo de candidatos que se solicitan por vector para la fusión.
 _MIN_FUSION_CANDIDATES = 20
 _CHUNK_ADAPTER = TypeAdapter(Chunk)
 
@@ -40,27 +40,34 @@ def search(
     dense_embeddings: Embeddings | None = None,
     sparse_embeddings: SparseEmbeddings | None = None,
 ) -> list[SearchResult]:
-    """Devuelve los fragmentos más relacionados, del mejor al peor.
+    """Devuelve los fragmentos en orden decreciente de relevancia.
 
-    Si la colección consultada se borra porque se publica otro índice mientras
-    tanto, se repite una vez la consulta en el nuevo.
+    Si la publicación de un índice nuevo elimina la colección consultada
+    durante la búsqueda, la consulta se repite una vez en el índice nuevo.
 
     Argumentos:
-        question: Pregunta o texto que se busca.
+        question: Pregunta o texto de la consulta.
         settings: Colección, número de resultados y modelo de embeddings.
-        mode: ``hybrid`` (fusión RRF de los dos), ``dense`` o ``sparse``. El
-            modo ``sparse`` no usa OpenAI ni necesita clave.
-        k: Máximo de resultados; por defecto ``retrieval_top_k``.
-        client: Cliente de Qdrant ya abierto; se usa como un servidor y no
-            se cierra. Por defecto se abre lo que indiquen los ajustes.
-        dense_embeddings: Embeddings densos; por defecto los de OpenAI.
-        sparse_embeddings: Embeddings dispersos; por defecto BM25.
+        mode: Modo de búsqueda. El modo ``hybrid`` combina los resultados de
+            ``dense`` y ``sparse`` mediante RRF. El modo ``sparse`` funciona
+            sin OpenAI ni clave de API.
+        k: Número máximo de resultados. El valor predeterminado es
+            ``retrieval_top_k``.
+        client: Cliente de Qdrant abierto. Se trata como una conexión a un
+            servidor y se mantiene abierto. Si se omite, se utiliza la
+            configuración del proyecto.
+        dense_embeddings: Generador de vectores densos. Por defecto, se utiliza
+            OpenAI.
+        sparse_embeddings: Generador de vectores dispersos. Por defecto, se
+            utiliza BM25.
 
-    Lanza:
-        RetrievalError: La pregunta, el modo o ``k`` no son válidos, no hay
-            índice, el índice es de otro modelo de embeddings (salvo en modo
-            ``sparse``), fallan los embeddings o falla la consulta.
-        ConfigurationError: Hace falta OpenAI y no hay clave.
+    Excepciones:
+        RetrievalError: La pregunta, el modo o ``k`` no son válidos, falta el
+            índice o falla el cálculo de vectores o la consulta. También se
+            produce si el modelo de embeddings difiere del utilizado al
+            indexar, salvo en el modo ``sparse``.
+        ConfigurationError: La búsqueda requiere OpenAI y falta la clave de
+            API.
     """
     try:
         mode = SearchMode(mode)
@@ -97,7 +104,8 @@ def search(
             except Exception:
                 if not _was_deleted(index):
                     raise
-                # Se ha publicado otro índice: se resuelve de nuevo el alias.
+                # Se vuelve a resolver el alias porque se ha publicado otro
+                # índice.
                 with open_published_index(settings, index.client) as latest:
                     _check_model(latest, mode, settings)
                     points = _query(latest, vectors, limit)
@@ -107,7 +115,7 @@ def search(
 def _check_model(
     index: PublishedIndex, mode: SearchMode, settings: Settings
 ) -> None:
-    """Exige que el índice sea del modelo de embeddings, si el modo lo usa."""
+    """Verifica el modelo de embeddings si el modo elegido lo requiere."""
     if mode != SearchMode.SPARSE and not index.was_built_with(
         settings.embedding_model
     ):
@@ -135,7 +143,8 @@ def _was_deleted(index: PublishedIndex) -> bool:
     try:
         return not index.client.collection_exists(index.collection)
     except Exception:
-        # Si no se puede saber, se informa del fallo de la consulta.
+        # Si no se puede verificar la existencia de la colección, se informa
+        # del error de consulta.
         return False
 
 
@@ -145,7 +154,7 @@ def _embed_question(
     dense: Embeddings | None,
     sparse: SparseEmbeddings | None,
 ) -> dict[str, Any]:
-    """Calcula los vectores de la pregunta que necesita el modo."""
+    """Calcula los vectores de consulta que requiere el modo elegido."""
     vectors: dict[str, Any] = {}
     try:
         if mode != SearchMode.SPARSE:
@@ -156,8 +165,9 @@ def _embed_question(
                 indices=vector.indices, values=vector.values
             )
     except Exception as error:
-        # Solo el tipo y sin encadenar: el mensaje de OpenAI puede repetir
-        # parte de la clave y saldría en la traza.
+        # Solo se registra el tipo de error, sin encadenar la excepción
+        # original. El mensaje de OpenAI podría exponer parte de la clave en la
+        # traza.
         raise RetrievalError(
             "No se ha podido calcular el embedding de la pregunta "
             f"({type(error).__name__}). Revisa la clave, la conexión y la "
@@ -167,7 +177,7 @@ def _embed_question(
 
 
 def _query_arguments(vectors: dict[str, Any], limit: int) -> dict[str, Any]:
-    """Forma la consulta: un solo vector, o la fusión RRF de varios."""
+    """Construye la consulta con un vector o con la fusión RRF de varios."""
     if len(vectors) == 1:
         ((name, vector),) = vectors.items()
         return {"query": vector, "using": name}

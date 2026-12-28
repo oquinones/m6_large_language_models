@@ -1,7 +1,7 @@
-"""Aplicación de chat.
+"""Aplicación de chat con acceso local.
 
-Se arranca con ``rag-tenerife`` o ``python -m rag_tenerife.ui``, que solo la
-hacen accesible desde este equipo.
+Los comandos ``rag-tenerife`` y ``python -m rag_tenerife.ui`` inician la
+aplicación y limitan el acceso al equipo local.
 """
 
 from pathlib import Path
@@ -18,12 +18,12 @@ TITLE = "Asistente turístico de Tenerife"
 
 @st.cache_resource(show_spinner=False)
 def _configure_logging(level: str, logs_dir: Path) -> None:
-    """Configura el registro una vez por proceso, no en cada recarga."""
+    """Configura el registro una sola vez por proceso."""
     setup_logging(level, logs_dir)
 
 
 def main() -> None:
-    """Dibuja la página: panel lateral y chat."""
+    """Muestra el panel lateral y la conversación."""
     st.set_page_config(page_title=TITLE)
     settings = get_settings()
     _configure_logging(settings.log_level, settings.logs_dir)

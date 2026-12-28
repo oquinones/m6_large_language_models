@@ -1,11 +1,11 @@
-"""Textos con los que las interfaces describen fuentes y pronósticos."""
+"""Formatos de presentación de las fuentes y los pronósticos."""
 
 from rag_tenerife.chat.citations import Source
 from rag_tenerife.tools import ToolCallRecord
 
 
 def describe_call(call: ToolCallRecord) -> str:
-    """Una línea con el pronóstico obtenido o el motivo del fallo."""
+    """Resume en una línea el pronóstico o el motivo del error."""
     if call.result is None:
         return f"Sin resultado: {call.error.message}"
     day = call.result
@@ -18,7 +18,7 @@ def describe_call(call: ToolCallRecord) -> str:
 
 
 def describe_source(source: Source) -> str:
-    """Una línea con el número, el lugar, la zona y las páginas."""
+    """Muestra en una línea el número, el lugar, la zona y las páginas."""
     pages = (
         f"pág. {source.page_start}"
         if source.page_start == source.page_end

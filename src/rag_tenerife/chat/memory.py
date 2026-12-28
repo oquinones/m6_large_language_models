@@ -1,4 +1,4 @@
-"""Historial de una conversación, recortado por tokens."""
+"""Historial de conversación con un límite de tokens."""
 
 from collections.abc import Callable
 
@@ -12,21 +12,21 @@ from langchain_core.messages import (
 
 from rag_tenerife.core.exceptions import ChatError
 
-# Codificación de los modelos que tiktoken todavía no conoce.
+# Codificación alternativa para los modelos que tiktoken aún no reconoce.
 _DEFAULT_ENCODING = "o200k_base"
-# Tokens que añade el formato de chat a cada mensaje, aproximadamente.
+# Número aproximado de tokens que el formato de chat añade a cada mensaje.
 _TOKENS_PER_MESSAGE = 3
 
 type TokenCounter = Callable[[list[BaseMessage]], int]
 
 
 def create_token_counter(model: str) -> TokenCounter:
-    """Devuelve un contador de tokens de mensajes para ``model``.
+    """Devuelve un contador de tokens para los mensajes de ``model``.
 
-    La primera vez, tiktoken descarga la codificación y la guarda en caché.
+    En el primer uso, tiktoken descarga la codificación y la guarda en caché.
 
-    Lanza:
-        ChatError: La codificación no se puede descargar o cargar.
+    Excepciones:
+        ChatError: No se puede descargar o cargar la codificación.
     """
     try:
         try:
@@ -42,7 +42,8 @@ def create_token_counter(model: str) -> TokenCounter:
     def count(messages: list[BaseMessage]) -> int:
         """Suma los tokens del texto y del formato de cada mensaje."""
         return sum(
-            # Sin tokens especiales: su texto puede venir en una pregunta.
+            # Los tokens especiales se tratan como texto porque pueden aparecer
+            # en las preguntas.
             len(encoding.encode(str(message.text), disallowed_special=()))
             + _TOKENS_PER_MESSAGE
             for message in messages
@@ -52,15 +53,15 @@ def create_token_counter(model: str) -> TokenCounter:
 
 
 class Conversation:
-    """Turnos de una sesión: cada pregunta original y su respuesta."""
+    """Historial de la sesión con cada pregunta original y su respuesta."""
 
     def __init__(self) -> None:
-        """Empieza sin ningún turno."""
+        """Inicializa el historial sin turnos."""
         self._messages: tuple[BaseMessage, ...] = ()
 
     @property
     def messages(self) -> list[BaseMessage]:
-        """Copia del historial, del mensaje más antiguo al más reciente."""
+        """Devuelve una copia del historial en orden cronológico."""
         return list(self._messages)
 
     def add_turn(
@@ -71,10 +72,10 @@ class Conversation:
         max_tokens: int,
         token_counter: TokenCounter,
     ) -> None:
-        """Añade un turno y descarta los más antiguos que no quepan.
+        """Añade un turno y elimina los más antiguos hasta respetar el límite.
 
-        Se conservan turnos completos; si ni el último cabe, el historial
-        queda vacío.
+        Solo se conservan turnos completos. Si el último supera el límite por
+        sí solo, el historial queda vacío.
         """
         turn = [HumanMessage(question), AIMessage(answer)]
         self._messages = tuple(
@@ -89,5 +90,5 @@ class Conversation:
         )
 
     def reset(self) -> None:
-        """Olvida todos los turnos."""
+        """Elimina todos los turnos del historial."""
         self._messages = ()
