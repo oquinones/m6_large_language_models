@@ -43,12 +43,8 @@ venv.bak/
 /dist/
 *.egg-info/
 
-# Local Claude settings
-.claude/
-CLAUDE.md
-
-# Local working plan (not versioned)
-/docs/plan.md
+# Local working docs (not versioned)
+/misc/
 
 # Tests locales (not versioned)
 /tests/
