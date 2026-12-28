@@ -1,7 +1,8 @@
-# Zonas de TENERIFE.pdf y, dentro, sus lugares, en orden de lectura.
+# Zonas de TENERIFE.pdf y lugares de cada zona en orden de lectura.
 #
-# La ingesta falla si lo que detecta en el PDF no coincide exactamente con
-# esta lista. Si la guía cambia, hay que actualizarla.
+# Si las zonas o los lugares detectados en el PDF no coinciden exactamente
+# con esta lista, la ingesta se interrumpe. La lista debe actualizarse cuando
+# cambie la estructura de la guía.
 zones:
   - name: "Zona Norte"
     places:
