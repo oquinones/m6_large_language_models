@@ -14,6 +14,7 @@ from rag_tenerife.ui.chat import init_state, render_chat
 from rag_tenerife.ui.settings import render_sidebar
 
 TITLE = "Asistente turístico de Tenerife"
+PAGE_ICON = ":material/forum:"
 
 
 @st.cache_resource(show_spinner=False)
@@ -24,7 +25,7 @@ def _configure_logging(level: str, logs_dir: Path) -> None:
 
 def main() -> None:
     """Muestra el panel lateral y la conversación."""
-    st.set_page_config(page_title=TITLE)
+    st.set_page_config(page_title=TITLE, page_icon=PAGE_ICON)
     settings = get_settings()
     _configure_logging(settings.log_level, settings.logs_dir)
     init_state()
