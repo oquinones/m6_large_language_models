@@ -12,6 +12,9 @@ from rag_tenerife.core.exceptions import ConfigurationError, RetrievalError
 
 SPARSE_MODEL_NAME = "Qdrant/bm25"
 SPARSE_LANGUAGE = "spanish"
+# Espera máxima de cada petición a OpenAI. Sin fijarla no hay límite y la
+# búsqueda espera con el índice local bloqueado para las demás sesiones.
+REQUEST_TIMEOUT_SECONDS = 15
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +32,9 @@ def create_dense_embeddings(settings: Settings) -> Embeddings:
             "sparse sobre un índice ya creado."
         )
     return OpenAIEmbeddings(
-        model=settings.embedding_model, api_key=settings.openai_api_key
+        model=settings.embedding_model,
+        api_key=settings.openai_api_key,
+        timeout=REQUEST_TIMEOUT_SECONDS,
     )
 
 

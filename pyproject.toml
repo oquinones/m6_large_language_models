@@ -26,6 +26,9 @@ dependencies = [
     "tzdata>=2026.6",
 ]
 
+[project.scripts]
+rag-tenerife = "rag_tenerife.ui.__main__:main"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

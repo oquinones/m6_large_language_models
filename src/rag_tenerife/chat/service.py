@@ -2,7 +2,9 @@
 
 import datetime as dt
 import logging
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Generator, Iterator
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,6 +21,7 @@ from rag_tenerife.chat.llm import (
     create_llm,
     invoke_llm,
     is_truncated,
+    stream_llm,
 )
 from rag_tenerife.chat.memory import (
     Conversation,
@@ -50,6 +53,16 @@ logger = logging.getLogger(__name__)
 # Recibe la consulta y devuelve los fragmentos, del mejor al peor.
 type Retriever = Callable[[str], list[SearchResult]]
 
+# Pide la respuesta al modelo: genera el texto que haya que transmitir y
+# devuelve el mensaje completo.
+type _ModelCall = Callable[
+    [Any, list[BaseMessage]], Generator[str, None, AIMessage]
+]
+
+# Qdrant local admite un solo cliente por carpeta, también dentro del mismo
+# proceso: las sesiones que lo comparten buscan por turnos.
+_LOCAL_INDEX_LOCK = threading.Lock()
+
 _QUOTES = ('""', "«»", "“”")
 
 
@@ -70,6 +83,21 @@ class ChatAnswer:
     search_query: str
     truncated: bool = False
     tool_calls: tuple[ToolCallRecord, ...] = ()
+
+
+@dataclass(frozen=True)
+class TextDelta:
+    """Trozo de texto del modelo, tal como llega."""
+
+    text: str
+
+
+@dataclass(frozen=True)
+class ToolsRequested:
+    """El modelo pide herramientas y todavía no hay respuesta.
+
+    El texto recibido hasta ahora no forma parte de ella.
+    """
 
 
 class ChatService:
@@ -117,6 +145,47 @@ class ChatService:
             ConfigurationError: No hay clave de OpenAI.
             RetrievalError: No hay índice o no se puede buscar en él.
         """
+        # Sin transmisión, lo último que se genera es la respuesta.
+        *_, answer = self._run_turn(question, conversation, _invoke_whole)
+        return answer
+
+    def ask_stream(
+        self, question: str, conversation: Conversation
+    ) -> Iterator[TextDelta | ToolsRequested | ChatAnswer]:
+        """Como ``ask``, pero entrega la respuesta según la genera el modelo.
+
+        No hace nada hasta que se itera. Genera:
+
+        - ``TextDelta`` por cada trozo de texto, sin procesar.
+        - ``ToolsRequested`` cuando una ronda pide herramientas, antes de
+          ejecutarlas. El texto anterior se descarta.
+        - ``ChatAnswer`` al final, igual que el de ``ask``. Su ``answer``
+          sustituye al texto transmitido, que puede traer citas inexistentes
+          o sin normalizar.
+
+        El turno se añade a la conversación justo antes del ``ChatAnswer``;
+        si algo falla o se deja de iterar antes, no cambia.
+
+        Lanza, al iterar:
+            ChatError: La pregunta está vacía, falla el modelo o no devuelve
+                texto.
+            ConfigurationError: No hay clave de OpenAI.
+            RetrievalError: No hay índice o no se puede buscar en él.
+        """
+        for event in self._run_turn(question, conversation, stream_llm):
+            yield TextDelta(event) if isinstance(event, str) else event
+
+    def _run_turn(
+        self,
+        question: str,
+        conversation: Conversation,
+        call_model: _ModelCall,
+    ) -> Iterator[str | ToolsRequested | ChatAnswer]:
+        """Responde un turno pidiendo la respuesta con ``call_model``.
+
+        Genera el texto que entregue ``call_model``, un ``ToolsRequested`` por
+        cada ronda de herramientas y, por último, el ``ChatAnswer``.
+        """
         question = question.strip()
         if not question:
             raise ChatError("La pregunta está vacía.")
@@ -137,7 +206,9 @@ class ChatService:
         messages = build_answer_messages(
             history, question, results, today=today
         )
-        reply, tool_calls = self._generate(messages, tooled_llm, today)
+        reply, tool_calls = yield from self._generate(
+            messages, tooled_llm, today, call_model
+        )
         answer, sources = resolve_citations(str(reply.text), results)
         truncated = is_truncated(reply)
         if not answer:
@@ -150,14 +221,19 @@ class ChatService:
             max_tokens=self._settings.history_max_tokens,
             token_counter=self._token_counter,
         )
-        return ChatAnswer(answer, sources, query, truncated, tool_calls)
+        yield ChatAnswer(answer, sources, query, truncated, tool_calls)
 
     def _generate(
         self,
         messages: list[BaseMessage],
         tooled_llm: Any | None,
         today: dt.date | None,
-    ) -> tuple[AIMessage, tuple[ToolCallRecord, ...]]:
+        call_model: _ModelCall,
+    ) -> Generator[
+        str | ToolsRequested,
+        None,
+        tuple[AIMessage, tuple[ToolCallRecord, ...]],
+    ]:
         """Genera la respuesta, ejecutando las herramientas que pida.
 
         Tras ``tool_max_rounds`` rondas de llamadas, la respuesta se pide al
@@ -169,10 +245,11 @@ class ChatService:
         outage: ToolFailure | None = None
         if tooled_llm is not None:
             for _ in range(self._settings.tool_max_rounds):
-                reply = invoke_llm(tooled_llm, messages)
+                reply = yield from call_model(tooled_llm, messages)
                 calls = [*reply.tool_calls, *reply.invalid_tool_calls]
                 if not calls:
                     return reply, tuple(records)
+                yield ToolsRequested()
                 messages.append(reply)
                 # Cada llamada necesita su respuesta, o la API rechaza la
                 # siguiente petición.
@@ -195,7 +272,8 @@ class ChatService:
                             status="success" if record.result else "error",
                         )
                     )
-        return invoke_llm(self._llm, messages), tuple(records)
+        reply = yield from call_model(self._llm, messages)
+        return reply, tuple(records)
 
     def _search_query(self, history: list[BaseMessage], question: str) -> str:
         """Reescribe con el historial la pregunta que se va a buscar.
@@ -227,13 +305,25 @@ class ChatService:
             self._dense_embeddings = create_dense_embeddings(self._settings)
         if self._sparse_embeddings is None:
             self._sparse_embeddings = create_sparse_embeddings()
-        return search(
-            query,
-            self._settings,
-            mode=SearchMode.HYBRID,
-            dense_embeddings=self._dense_embeddings,
-            sparse_embeddings=self._sparse_embeddings,
+        lock = (
+            nullcontext() if self._settings.qdrant_url else _LOCAL_INDEX_LOCK
         )
+        with lock:
+            return search(
+                query,
+                self._settings,
+                mode=SearchMode.HYBRID,
+                dense_embeddings=self._dense_embeddings,
+                sparse_embeddings=self._sparse_embeddings,
+            )
+
+
+def _invoke_whole(
+    llm: Any, messages: list[BaseMessage]
+) -> Generator[str, None, AIMessage]:
+    """``invoke_llm`` con la forma de ``stream_llm``: no transmite texto."""
+    yield from ()
+    return invoke_llm(llm, messages)
 
 
 def _unquote(text: str) -> str:
