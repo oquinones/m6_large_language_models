@@ -1,5 +1,7 @@
 # Hybrid RAG Tenerife
 
+- **Autor:** Orlando Quiñones
+
 ## 🌋 Descripción del proyecto
 
 Hybrid RAG Tenerife es un asistente turístico conversacional desarrollado como proyecto final del módulo de grandes modelos de lenguaje (*Large Language Models*). Responde a preguntas en lenguaje natural a partir de la guía turística `data/raw/TENERIFE.pdf`. Cita los fragmentos que utiliza e indica en qué páginas aparecen. También mantiene el contexto de la conversación y, cuando le preguntas por el tiempo, consulta el pronóstico en tiempo real.
@@ -87,6 +89,7 @@ Ejecuta `setup.ps1` desde PowerShell. El script utiliza la versión de `uv` inst
 .\setup.ps1            # instala las dependencias, crea .env si falta y comprueba el entorno
 .\setup.ps1 index      # ingesta e indexación (después de guardar la clave en .env)
 .\setup.ps1 app        # interfaz web
+.\setup.ps1 notebook   # ejecuta el notebook con jupyter lab
 ```
 
 | Acción | Función | ¿Usa la API de OpenAI? |
@@ -211,10 +214,11 @@ La primera vez que inicies Streamlit, es posible que te pida una dirección de c
 Abre `notebooks/rag_tenerife.ipynb`, selecciona el intérprete de `.venv` y elige **Ejecutar todo**. También puedes ejecutar el notebook desde la terminal con el siguiente comando.
 
 ```bash
-uv run jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=900 notebooks/rag_tenerife.ipynb
+python -m ipykernel install --user --name rag-tenerife --display-name "Python (rag-tenerife)" 
+uv run --with jupyterlab jupyter lab notebooks/rag_tenerife.ipynb
 ```
 
-Al ejecutar el notebook, se realizan solicitudes a la API de OpenAI y se vuelven a generar el contenido de `data/processed` y el índice. **La opción `--inplace` sobrescribe los resultados guardados en el notebook**, que son los que cita el informe.
+Al ejecutar el notebook, se realizan solicitudes a la API de OpenAI y se vuelven a generar el contenido de `data/processed` y el índice.
 
 ## 💬 Ejemplos de preguntas
 
