@@ -2,47 +2,45 @@
 
 ## 🌋 Descripción del proyecto
 
-Asistente turístico conversacional sobre Tenerife, construido como entrega final del módulo de Large Language Models. Responde preguntas en lenguaje natural a partir de la guía turística `data/raw/TENERIFE.pdf`, citando los fragmentos de la guía que usa, con sus páginas, mantiene el contexto de la conversación y consulta el pronóstico del tiempo en tiempo real cuando se le pregunta por él.
+Hybrid RAG Tenerife es un asistente turístico conversacional desarrollado como proyecto final del módulo de grandes modelos de lenguaje (*Large Language Models*). Responde a preguntas en lenguaje natural a partir de la guía turística `data/raw/TENERIFE.pdf`. Cita los fragmentos que utiliza e indica en qué páginas aparecen. También mantiene el contexto de la conversación y, cuando le preguntas por el tiempo, consulta el pronóstico en tiempo real.
 
-Se usa desde un notebook ([`notebooks/rag_tenerife.ipynb`](notebooks/rag_tenerife.ipynb), entregable principal), desde la terminal y desde una interfaz web. El diseño, las decisiones, los resultados y las limitaciones se explican en el [informe final](docs/informe_final.md).
+Se puede usar el asistente desde el [notebook de Jupyter](notebooks/rag_tenerife.ipynb), la terminal o la interfaz web. El notebook es la entrega principal del proyecto. El [informe final](docs/informe_final.md) explica las decisiones de diseño, los resultados y las limitaciones.
 
-## 📦 Stack tecnológico
+## 📦 Tecnologías utilizadas
 
 | Componente | Tecnología |
 |---|---|
 | Lenguaje | Python (3.12 o posterior) |
 | API REST | FastAPI (prevista, sin implementar) |
 | Interfaz web | Streamlit |
-| Orquestación RAG | langchain |
+| Orquestación del sistema RAG | LangChain |
 | Extracción de documentos | PyMuPDF |
-| Generación de embeddings | OpenAI `text-embedding-3-small` |
+| Generación de *embeddings* | OpenAI `text-embedding-3-small` |
 | Base de datos vectorial | Qdrant |
 | Procesamiento de datos | Pandas |
-| Búsqueda semántica | Similitud coseno |
+| Búsqueda semántica | Similitud del coseno |
 | Búsqueda léxica | BM25 |
 | Búsqueda híbrida | Fusión RRF (*Reciprocal Rank Fusion*) |
 | Generación de respuestas | GPT-4.1 mini (`gpt-4.1-mini`) |
 | Pronóstico del tiempo | API de Open-Meteo |
-| Evaluación del RAG | Métricas propias y un juez LLM |
-| Pruebas | Pytest (locales, no versionadas) |
+| Evaluación del sistema RAG | Métricas propias y un modelo de lenguaje como evaluador |
+| Pruebas | pytest (pruebas locales, fuera del repositorio) |
 | Despliegue | Docker Compose (previsto, sin implementar) |
-
-La API y el despliegue siguen sin implementar.
 
 ## 🗂️ Estructura del proyecto
 
-La lógica está en el paquete `src/rag_tenerife`; el notebook y las demás interfaces solo la llaman.
+El paquete `src/rag_tenerife` contiene la lógica que comparten el notebook, la terminal y la interfaz web.
 
 ```text
 .
 ├── data/
 │   ├── raw/                     # guía en PDF, estructura esperada e imágenes excluidas
-│   ├── processed/               # se genera: fragmentos e imágenes (ingesta)
-│   └── qdrant/                  # se genera: índice local (indexación)
+│   ├── processed/               # fragmentos e imágenes que se generan durante la ingesta
+│   └── qdrant/                  # índice local generado durante la indexación
 ├── docs/
 │   ├── Enunciado Entrega Final.pdf
 │   └── informe_final.md         # informe final
-├── logs/                        # se genera: registro de ejecución
+├── logs/                        # registro de ejecución
 ├── notebooks/
 │   └── rag_tenerife.ipynb       # entregable principal
 ├── scripts/                     # tareas de setup.ps1 y comprobación del entorno
@@ -57,51 +55,51 @@ La lógica está en el paquete `src/rag_tenerife`; el notebook y las demás inte
 │   ├── ui/                      # interfaz web
 │   └── api/                     # API (sin implementar)
 ├── .env.example                 # plantilla de configuración
-├── environment.json             # versión de Python y qué comprobar del entorno
+├── environment.json             # versión de Python y comprobaciones del entorno
 ├── pyproject.toml               # dependencias
 ├── ruff.toml                    # reglas de estilo
-├── setup.ps1                    # vía rápida para Windows
+├── setup.ps1                    # instalación rápida en Windows
 └── uv.lock                      # versiones fijadas
 ```
 
 ### Módulos de `src/rag_tenerife`
 
-| Módulo | Qué hace | Punto de entrada |
+| Módulo | Función | Puntos de entrada |
 |---|---|---|
 | [`core`](src/rag_tenerife/core/) | Configuración, rutas, registro y excepciones | `get_settings()` |
-| [`ingestion`](src/rag_tenerife/ingestion/) | Lee el PDF y lo fragmenta por lugares | `python -m rag_tenerife.ingestion` |
-| [`retrieval`](src/rag_tenerife/retrieval/) | Indexa en Qdrant y busca en modo denso, BM25 o híbrido | `python -m rag_tenerife.retrieval` |
-| [`chat`](src/rag_tenerife/chat/) | Diálogo multiturno con historial y citas | `ChatService.ask()`, `ChatService.ask_stream()`; `python -m rag_tenerife.chat` |
-| [`tools`](src/rag_tenerife/tools/) | `get_weather` sobre Open-Meteo | `run_tool_call()` |
-| [`evaluation`](src/rag_tenerife/evaluation/) | Métricas de recuperación, juez de fidelidad, experimentos y gráficos | `evaluate_retrieval()`, `evaluate_faithfulness()` |
-| [`ui`](src/rag_tenerife/ui/) | Interfaz web en Streamlit con respuestas en *streaming* | `rag-tenerife` |
+| [`ingestion`](src/rag_tenerife/ingestion/) | Lee el PDF y divide el texto según los lugares descritos | `python -m rag_tenerife.ingestion` |
+| [`retrieval`](src/rag_tenerife/retrieval/) | Indexa los fragmentos en Qdrant y permite realizar búsquedas densas, léxicas (BM25) e híbridas | `python -m rag_tenerife.retrieval` |
+| [`chat`](src/rag_tenerife/chat/) | Gestiona la conversación, el historial y las citas | `ChatService.ask()`, `ChatService.ask_stream()`, `python -m rag_tenerife.chat` |
+| [`tools`](src/rag_tenerife/tools/) | Consulta el pronóstico de Open-Meteo mediante `get_weather` | `run_tool_call()` |
+| [`evaluation`](src/rag_tenerife/evaluation/) | Evalúa la recuperación y la fidelidad de las respuestas, ejecuta experimentos y genera gráficos | `evaluate_retrieval()`, `evaluate_faithfulness()` |
+| [`ui`](src/rag_tenerife/ui/) | Muestra las respuestas en Streamlit a medida que se generan | `rag-tenerife` |
 | [`api`](src/rag_tenerife/api/) | API REST (sin implementar) | — |
 
 ## 🛠️ Instalación
 
-Hace falta [uv](https://docs.astral.sh/uv/), conexión a Internet y una clave de la API de OpenAI.
+Necesitas [uv](https://docs.astral.sh/uv/), conexión a internet y una clave de la API de OpenAI.
 
-### Vía rápida en Windows
+### Instalación rápida en Windows
 
-Desde PowerShell, `setup.ps1` usa el `uv` del equipo y, si no lo hay, lo descarga en `.tools/`:
+Ejecuta `setup.ps1` desde PowerShell. El script utiliza la versión de `uv` instalada en el equipo. Si no la encuentra, descarga `uv` en `.tools/`.
 
 ```powershell
-.\setup.ps1            # instala las dependencias, crea .env si falta y comprueba
-.\setup.ps1 index      # ingesta e indexación (después de poner la clave en .env)
+.\setup.ps1            # instala las dependencias, crea .env si falta y comprueba el entorno
+.\setup.ps1 index      # ingesta e indexación (después de guardar la clave en .env)
 .\setup.ps1 app        # interfaz web
 ```
 
-| Acción | Qué hace | ¿Gasta la clave? |
+| Acción | Función | ¿Usa la API de OpenAI? |
 |---|---|---|
-| `setup` (por defecto) | Instala las dependencias, crea `.env` si no existe (nunca lo sobrescribe) y ejecuta `check` | No |
-| `check` | Comprueba las dependencias, los ficheros del proyecto y la configuración | No |
-| `index` | Ingesta del PDF y creación del índice | Sí, en los embeddings |
-| `notebook` | Abre el notebook en JupyterLab, sin ejecutarlo | Abrirlo no; ejecutar sus celdas sí |
+| `setup` (por defecto) | Instala las dependencias, crea `.env` solo si aún no existe y ejecuta `check` | No |
+| `check` | Comprueba las dependencias, los archivos del proyecto y la configuración | No |
+| `index` | Procesa el PDF y crea el índice | Sí, al generar los *embeddings* |
+| `notebook` | Abre el notebook en JupyterLab sin ejecutarlo | Solo al ejecutar celdas que consultan la API |
 | `app` | Inicia la interfaz web | Sí, en cada pregunta |
 
-Las opciones de Streamlit se añaden detrás de `app`: `.\setup.ps1 app --server.port=8502`.
+Puedes agregar opciones de Streamlit después de `app`, por ejemplo, `.\setup.ps1 app --server.port=8502`.
 
-Si el equipo bloquea la ejecución de scripts:
+Si el equipo bloquea la ejecución de scripts, usa el siguiente comando.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
@@ -113,41 +111,42 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1
 uv sync --all-groups
 ```
 
-`--all-groups` instala también los grupos `dev` y `eval`, que el notebook necesita.
+La opción `--all-groups` también instala los grupos de dependencias `dev` y `eval`, necesarios para ejecutar el notebook.
 
 ### Configuración
 
-Copia la plantilla de variables de entorno y rellena los valores (el fichero
-`.env` está en `.gitignore`; nunca se sube al repositorio):
+Si aún no tienes un archivo `.env`, créalo a partir de la plantilla `.env.example`.
 
 ```bash
 cp .env.example .env
 ```
 
-Salvo `OPENAI_API_KEY`, no hace falta cambiar nada: el resto tiene valores por defecto. Las principales:
+Abre `.env` y asigna tu clave de OpenAI a `OPENAI_API_KEY`. Puedes conservar los valores predeterminados de las demás variables.
 
-| Variable | Por defecto | Para qué sirve |
+| Variable | Valor predeterminado | Descripción |
 |---|---|---|
 | `OPENAI_API_KEY` | (vacía) | Clave de la API de OpenAI |
 | `LLM_MODEL` | `gpt-4.1-mini` | Modelo de chat |
-| `EMBEDDING_MODEL` | `text-embedding-3-small` | Modelo de embeddings (al cambiarlo hay que volver a indexar) |
+| `EMBEDDING_MODEL` | `text-embedding-3-small` | Modelo de *embeddings*. Si lo cambias, vuelve a indexar los fragmentos |
 | `LLM_TEMPERATURE` | `0.2` | Temperatura (0 a 2) |
 | `LLM_TOP_P` | `0.8` | Muestreo *nucleus* (0 a 1) |
 | `LLM_MAX_TOKENS` | `800` | Máximo de tokens de la respuesta |
 | `HISTORY_MAX_TOKENS` | `2000` | Máximo de tokens de historial (0 = sin historial) |
 | `CHUNK_SIZE` | `800` | Caracteres por fragmento |
-| `CHUNK_OVERLAP` | `120` | Solapamiento; menor que `CHUNK_SIZE` |
+| `CHUNK_OVERLAP` | `120` | Número de caracteres que comparten dos fragmentos consecutivos. Debe ser menor que `CHUNK_SIZE` |
 | `RETRIEVAL_TOP_K` | `5` | Fragmentos que devuelve cada búsqueda |
-| `QDRANT_URL` | (sin definir) | Servidor Qdrant; sin ella se usa Qdrant local en `QDRANT_DIR` |
+| `QDRANT_URL` | (sin definir) | URL del servidor de Qdrant. Si la omites, se usa el índice local de `QDRANT_DIR` |
 | `LOG_LEVEL` | `INFO` | Nivel del registro |
 
-Después de cambiar `CHUNK_SIZE` o `CHUNK_OVERLAP` hay que repetir la ingesta y la indexación. La lista completa, con las variables de `get_weather` y las rutas, está en [`.env.example`](.env.example). Las variables `API_*` están reservadas para la API, que aún no existe; lo mismo ocurre con la orden `python -m rag_tenerife.api` que menciona esa plantilla.
+Si cambias `CHUNK_SIZE` o `CHUNK_OVERLAP`, repite la ingesta y la indexación. La plantilla [`.env.example`](.env.example) contiene la lista completa de variables, incluidas las de `get_weather` y las que definen las rutas.
 
-El índice no se incluye en el repositorio, así que en una copia recién clonada hace falta la clave para crearlo.
+Las variables `API_*` y el comando `python -m rag_tenerife.api` que aparecen en la plantilla corresponden a la API REST, cuya implementación está pendiente.
+
+El repositorio no incluye el índice. Después de clonarlo, necesitarás la clave de OpenAI para crear el índice.
 
 ## 🚀 Uso paso a paso
 
-La primera vez se descargan además los ficheros del modelo BM25 y la codificación de tokens de `tiktoken`.
+En la primera ejecución también se descargan los archivos del modelo BM25 y la codificación de tokens de `tiktoken`.
 
 ### 1. Ingesta
 
@@ -155,7 +154,7 @@ La primera vez se descargan además los ficheros del modelo BM25 y la codificaci
 uv run python -m rag_tenerife.ingestion
 ```
 
-Lee el PDF y escribe `chunks.jsonl` e `images/` en `data/processed`. Las zonas y lugares detectados deben coincidir con `data/raw/TENERIFE.sections.yaml`.
+El comando lee el PDF y guarda los fragmentos en `data/processed/chunks.jsonl` y las imágenes en `data/processed/images/`. Las zonas y los lugares detectados deben coincidir con los que figuran en `data/raw/TENERIFE.sections.yaml`.
 
 ### 2. Indexación
 
@@ -169,15 +168,15 @@ uv run python -m rag_tenerife.retrieval index
 uv run python -m rag_tenerife.retrieval search "playa nudista" --mode hybrid --k 1
 ```
 
-`--mode` admite `hybrid` (por defecto), `dense` y `sparse`; `--k` cambia el número de resultados. Las puntuaciones de un modo no son comparables con las de otro.
+La opción `--mode` permite elegir entre `hybrid` (predeterminado), `dense` y `sparse`. Con `--k` puedes indicar cuántos resultados quieres obtener. Las puntuaciones solo se pueden comparar dentro de un mismo modo de búsqueda.
 
-### 4. Chat por terminal
+### 4. Chat en la terminal
 
 ```bash
-
+uv run python -m rag_tenerife.chat
 ```
 
-Escribe `/reiniciar` para empezar una conversación nueva y `/salir` para terminar. Bajo cada respuesta se listan las fuentes (lugar, páginas y rutas de las imágenes) y, si se ha consultado el tiempo, el resultado de la llamada.
+Escribe `/reiniciar` para iniciar una nueva conversación o `/salir` para terminar. Debajo de cada respuesta aparecen las fuentes con el lugar, las páginas y las rutas de las imágenes. Si el asistente consultó el pronóstico, también se muestra el resultado de la consulta.
 
 ### 5. Interfaz web
 
@@ -185,59 +184,64 @@ Escribe `/reiniciar` para empezar una conversación nueva y `/salir` para termin
 uv run rag-tenerife
 ```
 
-Requiere el índice creado (paso 2) y la clave de OpenAI. Ofrece:
+Para usar la interfaz web, necesitas la clave de OpenAI y el índice del paso 2.
 
-- Un panel lateral para empezar un chat nuevo, elegir el modelo y cambiar la temperatura, el *top-p* y el máximo de tokens (solo para la sesión).
-- En el mismo panel, la lista de conversaciones anteriores, para volver a una y seguirla. Solo dura lo que la sesión: se pierde al recargar la página.
-- Sugerencias de preguntas en el chat al empezar una conversación.
-- Respuestas en *streaming*.
-- Las fuentes de cada respuesta, con sus páginas e imágenes, y el resultado de la consulta del tiempo si la ha habido.
+- Desde el panel lateral puedes iniciar una conversación o retomar una anterior. El historial se borra al recargar la página.
+- En ese mismo panel puedes elegir el modelo y ajustar la temperatura, el parámetro *top-p* y el límite de tokens. Los cambios solo se aplican a la sesión actual.
+- Al iniciar una conversación, verás algunas preguntas sugeridas.
+- Las respuestas aparecen a medida que el asistente las genera.
+- Cada respuesta incluye las fuentes con sus páginas e imágenes y, si corresponde, el resultado de la consulta meteorológica.
 
-Mientras responde, el campo de entrada y los controles del panel se desactivan.
+Mientras el asistente responde, la interfaz desactiva el campo de texto y los controles del panel lateral.
 
-La página no muestra el menú de Streamlit ni su botón «Stop»: detenía la respuesta a medias y dejaba los controles desactivados. Para quitar el botón, `rag-tenerife` oculta la barra superior (`--ui.hideTopBar=true`), y con ella desaparece también el menú.
+El comando `rag-tenerife` oculta la barra superior de Streamlit (`--ui.hideTopBar=true`), incluidos el menú y el botón «Stop». Al pulsar ese botón, la respuesta quedaba incompleta y los controles permanecían desactivados.
 
-Por defecto solo escucha en `127.0.0.1`, porque cada pregunta gasta la clave. Por eso no conviene ejecutar `streamlit run` directamente: abriría la aplicación a la red. Las opciones de Streamlit se añaden detrás de la orden:
+De forma predeterminada, la aplicación solo acepta conexiones en `127.0.0.1`. Evita iniciarla directamente con `streamlit run`, ya que podría quedar accesible desde la red y cada pregunta genera una solicitud a la API de OpenAI con tu clave.
+
+Puedes agregar opciones de Streamlit al final del comando. Por ejemplo, para usar el puerto 8502, ejecuta lo siguiente.
 
 ```bash
 uv run rag-tenerife --server.port=8502
 ```
 
-La primera vez, Streamlit puede pedir un correo en la consola; se omite pulsando Intro.
+La primera vez que inicies Streamlit, es posible que te pida una dirección de correo electrónico en la terminal. Puedes omitir este paso con la tecla Intro.
 
-### 6. Notebook
+### 6. notebook de Jupyter
 
-Abre `notebooks/rag_tenerife.ipynb`, elige el intérprete de `.venv` y pulsa **Ejecutar todo**. Desde la terminal:
+Abre `notebooks/rag_tenerife.ipynb`, selecciona el intérprete de `.venv` y elige **Ejecutar todo**. También puedes ejecutar el notebook desde la terminal con el siguiente comando.
 
 ```bash
 uv run jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=900 notebooks/rag_tenerife.ipynb
 ```
 
-Al ejecutarlo se consume la API de OpenAI, se regeneran `data/processed` y el índice y, con `--inplace`, se sustituyen los resultados guardados, que son los que cita el informe.
+Al ejecutar el notebook, se realizan solicitudes a la API de OpenAI y se vuelven a generar el contenido de `data/processed` y el índice. **La opción `--inplace` sobrescribe los resultados guardados en el notebook**, que son los que cita el informe.
 
 ## 💬 Ejemplos de preguntas
 
-Una conversación con preguntas de seguimiento:
+### Conversación con preguntas de seguimiento
 
 1. «¿Qué puedo ver en La Orotava?»
 2. «¿Y qué playas tiene?»
-3. «¿Dónde puedo comer por allí?»
+3. «¿Dónde puedo comer allí?»
 
-Preguntas sueltas:
+### Preguntas independientes
 
 - «¿Dónde puedo comer arepas?»
 - «La playa de Benijo es de arena blanca, ¿verdad?»
-- «¿Cuánto cuesta alquilar un coche en Tenerife?» (la guía no lo dice)
+- «¿Cuánto cuesta alquilar un coche en Tenerife?» (La guía no incluye este dato).
 
-Sobre el tiempo:
+### Preguntas sobre el tiempo
 
 - «¿Qué tiempo hará mañana en Santa Cruz de Tenerife?»
 - «¿Y pasado mañana en el sur?»
-- «Mañana voy a La Orotava: ¿qué tiempo hará y qué puedo ver allí?»
+- «Mañana voy a La Orotava. ¿Qué tiempo hará y qué puedo ver allí?»
 
 ## 📊 Resultados
 
-Cifras de la ejecución guardada en el notebook. La recuperación se mide con 40 preguntas:
+### Recuperación de información
+
+La evaluación se realizó con 40 preguntas. La tabla muestra los resultados de la ejecución guardada en el notebook.
+El listados de las preguntas de evaluación se puede encontrar en: `src\rag_tenerife\evaluation\questions.yaml`
 
 | Modo | Acierto@1 | Acierto@3 | Acierto@5 | MRR@5 | Recall@5 |
 |---|---|---|---|---|---|
@@ -245,19 +249,25 @@ Cifras de la ejecución guardada en el notebook. La recuperación se mide con 40
 | BM25 | 0,650 | 0,825 | 0,850 | 0,735 | 0,850 |
 | Híbrido | 0,800 | 0,975 | 1,000 | 0,894 | 1,000 |
 
-- La ventaja del híbrido sobre el denso son 2 preguntas y **no es concluyente**; en el primer puesto empatan. Las etiquetas se ajustaron después de ver resultados.
-- **Fidelidad** (13 preguntas): el juez, que es el mismo modelo que responde, da por respaldadas 39 de 39 afirmaciones, pero la revisión a mano deja la cifra en como mucho 33 de 35 (94 %), que son 26 de 35 (74 %) si las discutibles se dan por no respaldadas; la revisión es de una sola persona.
+Los modos híbrido y denso obtuvieron la misma tasa de aciertos en la primera posición. Al considerar los cinco primeros resultados, el modo híbrido acertó en 40 de 40 preguntas y el denso, en 38. **La diferencia de dos preguntas no es concluyente.** Las etiquetas se ajustaron después de analizar los resultados.
 
-El detalle y sus límites están en el [informe final](docs/informe_final.md).
+### Fidelidad de las respuestas
+
+La evaluación abarcó 13 preguntas. El número de afirmaciones evaluadas varió según el método.
+
+- **Evaluación automática.** El mismo modelo que generó las respuestas consideró que la guía respaldaba las 39 afirmaciones evaluadas.
+- **Revisión manual.** Una sola persona revisó 35 afirmaciones. Como máximo, 33 contaban con respaldo en la guía (94 %). Si se excluyen del recuento de aciertos las afirmaciones dudosas, la cifra baja a 26 de 35 (74 %).
+
+El [informe final](docs/informe_final.md) detalla los resultados y las limitaciones de la evaluación.
 
 ## ⚠️ Limitaciones
 
-- Las citas suelen agruparse al final de la frase o del párrafo, no junto a cada dato.
-- Algunas respuestas quedan incompletas porque solo se recuperan 5 fragmentos.
-- La redacción del modelo puede cambiar el matiz de la guía aunque la cita sea correcta.
+- Las citas suelen aparecer al final de la oración o del párrafo, lo que dificulta identificar qué fuente respalda cada dato.
+- Algunas respuestas quedan incompletas porque, de forma predeterminada, el sistema solo recupera cinco fragmentos.
+- Al reformular el texto, el modelo puede alterar algunos matices de la guía aunque la cita sea correcta.
 - El pronóstico solo cubre cuatro puntos de la isla y un número limitado de días.
 - El índice local de Qdrant solo admite un proceso a la vez.
-- La API y el despliegue siguen sin implementar.
+- La implementación de la API REST y el despliegue con Docker Compose están pendientes.
 
 ## 🩺 Problemas frecuentes
 
@@ -267,10 +277,10 @@ El detalle y sus límites están en el [informe final](docs/informe_final.md).
 | `No existe .../chunks.jsonl` | Ejecuta la ingesta antes de indexar |
 | `No existe el índice 'tenerife_guide'` | Ejecuta `uv run python -m rag_tenerife.retrieval index` |
 | `El índice ... se creó con otro modelo de embeddings` | Vuelve a indexar |
-| `El índice de ... está en uso por otro proceso` | Espera a que termine el otro proceso (por ejemplo, el notebook en ejecución) o usa un servidor con `QDRANT_URL` |
-| `No se puede cargar el contador de tokens` o `No se puede cargar el modelo Qdrant/bm25` | La primera vez hace falta conexión para descargarlos |
+| `El índice de ... está en uso por otro proceso` | Espera a que termine el otro proceso o configura `QDRANT_URL` para usar un servidor de Qdrant |
+| `No se puede cargar el contador de tokens` o `No se puede cargar el modelo Qdrant/bm25` | Comprueba la conexión a internet para que el sistema pueda descargar los archivos en la primera ejecución |
 | `No se ha podido obtener respuesta del modelo` | Revisa la clave, `LLM_MODEL`, la conexión y la cuota de OpenAI |
 | `La estructura detectada en el PDF no coincide` | Si la guía ha cambiado, actualiza `data/raw/TENERIFE.sections.yaml` |
 | `la respuesta se ha cortado por el máximo de tokens` | Aumenta `LLM_MAX_TOKENS` |
 
-El registro queda en `logs/rag_tenerife.log`. En una instalación no editable (por ejemplo, dentro de un contenedor) hay que definir `RAG_TENERIFE_ROOT` en el entorno para que se encuentren `.env` y `data/`.
+El registro de ejecución se guarda en `logs/rag_tenerife.log`. Si usas una instalación no editable, por ejemplo, dentro de un contenedor, define la variable de entorno `RAG_TENERIFE_ROOT` para que la aplicación pueda localizar `.env` y `data/`.
