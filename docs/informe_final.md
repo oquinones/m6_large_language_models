@@ -6,15 +6,15 @@ El asistente conversacional responde en español a partir de una guía turístic
 
 En las 40 preguntas de la evaluación, la búsqueda híbrida situó al menos un fragmento relevante entre los cinco primeros resultados. La búsqueda densa lo hizo en 38. La diferencia de dos preguntas no permite concluir que la búsqueda híbrida sea superior. El juez automático consideró que los fragmentos respaldaban todas las afirmaciones de las respuestas, pero la revisión manual reveló errores de matiz que el juez pasó por alto.
 
-Las cifras proceden de la ejecución guardada en el notebook de Jupyter [`notebooks/rag_tenerife.ipynb`](../notebooks/rag_tenerife.ipynb). Los apartados 9.1 y 9.4 del notenook incluyen los gráficos correspondientes.
+Las cifras proceden de la ejecución guardada en el notebook de Jupyter [`notebooks/rag_tenerife.ipynb`](../notebooks/rag_tenerife.ipynb) y pueden variar ligeramente al repetir el notebook. Los apartados 9.1 y 9.4 del notebook incluyen los gráficos correspondientes.
 
 ## 2. Objetivo y alcance
 
-El enunciado de la evaluación, exige un prototipo conversacional reproducible que se conecte a un modelo de lenguaje de gran tamaño (LLM) comercial, utilice la generación aumentada por recuperación (RAG) para responder con citas de la guía y que mantenga el contexto entre turnos con un límite para la longitud del historial. También debe consultar el pronóstico mediante una función, gestionar los errores y registrar los intentos de consulta.
+El enunciado de la evaluación exige un prototipo conversacional reproducible que se conecte a un modelo de lenguaje de gran tamaño (LLM) comercial, utilice la generación aumentada por recuperación (RAG) para responder con citas de la guía y que mantenga el contexto entre turnos con un límite para la longitud del historial. También debe consultar el pronóstico mediante una función, gestionar los errores y registrar los intentos de consulta.
 
-El entregable principal es el notebook de Jupyter, el cual utiliza el paquete `rag_tenerife` (`src/`). El asistente también está disponible desde la terminal y a través de una interfaz web desarrollada con Streamlit, que muestra las respuestas a medida que se generan. La API y el despliegue se contemplaron como ampliaciones y no están implementadas.
+El entregable principal es el notebook de Jupyter, el cual utiliza el paquete `rag_tenerife` (`src/`). El asistente también está disponible desde la terminal y a través de una interfaz web desarrollada con Streamlit, que muestra las respuestas a medida que se generan. La API y el despliegue se contemplaron como ampliaciones y no están implementados.
 
-En el proyecto se utiliza RRF (Reciprocal Rank Funsion) algoritmo que permite combinar los resultados de distintos métodos de búsqueda en una única lista ordenada por relevancia.
+En el proyecto se utiliza RRF (Reciprocal Rank Fusion), algoritmo que permite combinar los resultados de distintos métodos de búsqueda en una única lista ordenada por relevancia.
 
 ## 3. Diseño de la solución
 
@@ -32,7 +32,7 @@ flowchart TD
         SPA --> QDR
     end
     subgraph CHAT["Chat"]
-        USR["Pregunta (cuaderno, terminal o interfaz web)"] --> HIS{"¿Hay historial?"}
+        USR["Pregunta (notebook, terminal o interfaz web)"] --> HIS{"¿Hay historial?"}
         HIS -- "sí" --> REW["Reescritura de la consulta"]
         HIS -- "no" --> SEA["Búsqueda híbrida (RRF)"]
         REW --> SEA
@@ -59,7 +59,7 @@ El paquete se organiza en módulos independientes.
 | `evaluation` | Calcula las métricas de recuperación, evalúa la fidelidad mediante un juez automático, ejecuta experimentos y genera gráficos |
 | `ui` | Ofrece una interfaz web en Streamlit con respuestas progresivas, sugerencias, una lista de conversaciones, fuentes con imágenes, un selector de modelo y ajustes por sesión |
 
-Al procesar las 25 páginas de la guía, el sistema obtiene **29 fragmentos** sobre **13 lugares** de **3 zonas** y extrae **37 imágenes** (apartado 2 del cuaderno). Cada fragmento comienza con un encabezado que identifica la zona y el lugar. Sus metadatos incluyen ambos datos, las páginas de origen del texto y las imágenes asociadas.
+Al procesar las 25 páginas de la guía, el sistema obtiene **29 fragmentos** sobre **13 lugares** de **3 zonas** y extrae **37 imágenes** (apartado 2 del notebook). Cada fragmento comienza con un encabezado que identifica la zona y el lugar. Sus metadatos incluyen ambos datos, las páginas de origen del texto y las imágenes asociadas.
 
 En cada turno, el asistente reformula la pregunta si hay un historial previo y realiza una búsqueda híbrida. A continuación, envía al modelo los fragmentos numerados junto con la pregunta, vincula las citas de la respuesta con sus fuentes y guarda el turno. Si el modelo solicita el pronóstico, el asistente ejecuta la herramienta y le devuelve el resultado. El límite es de tres rondas por pregunta.
 
@@ -80,9 +80,9 @@ Los parámetros del modelo se configuran en `.env` y se muestran en el apartado 
 ### Ingesta
 
 - **Fragmentación por lugar.** Cada fragmento contiene información sobre un solo lugar e identifica tanto el lugar como la zona. Así se puede indicar al modelo que evite atribuir a un lugar lo que la guía dice de otro. Por este motivo, se descartó la división por páginas.
-- **Fragmentos de 800 caracteres con un solapamiento de 120.** Se compararon tamaños de 500, 800 y 1200 caracteres con solapamientos de 80, 120 y 200 caracteres (apartado 9.4 del notebook). Con fragmentos de 800 caracteres, la búsqueda híbrida recuperó información relevante para las 40 preguntas. Con 500, dejó fuera algunos datos. Con 1200, el modelo recibió cerca de un 40 % más de texto sin que se observara una mejora concluyente (véase el apartado 5.3 del notebook).
+- **Fragmentos de 800 caracteres con un solapamiento de 120.** Se compararon tamaños de 500, 800 y 1200 caracteres con solapamientos de 80, 120 y 200 caracteres (apartado 9.4 del notebook). Con fragmentos de 800 caracteres, la búsqueda híbrida recuperó información relevante para las 40 preguntas. Con 500, dejó fuera algunos datos. Con 1200, el modelo recibió cerca de un 40 % más de texto sin que se observara una mejora concluyente (véase el apartado 5.3).
 - **Validación de la estructura.** Si las zonas y los lugares detectados no coinciden con los definidos en `TENERIFE.sections.yaml`, la ingesta se interrumpe y se conservan los resultados anteriores. Esta comprobación permite detectar, por ejemplo, líneas que el sistema interpreta por error como encabezados.
-- **Exclusión de marcas de agua.** El sistema las identifica mediante una lista de huellas digitales de imágenes, en la guia existen imagenes con marcas de agua como por ejemplo, la de la Plaza España.
+- **Exclusión de marcas de agua.** El sistema las identifica mediante una lista de huellas digitales de imágenes. En la guía existen imágenes con marcas de agua, como, por ejemplo, la de la Plaza de España.
 
 ### Base de datos y coordinación del proceso RAG
 
@@ -109,7 +109,7 @@ Los parámetros del modelo se configuran en `.env` y se muestran en el apartado 
 - **Validación con Pydantic.** El esquema `GetWeatherArgs` exige una fecha en formato AAAA-MM-DD y una de las cuatro zonas disponibles. El sistema valida los argumentos antes de llamar a la API.
 - **Gestión de errores.** En caso de fallo, la herramienta devuelve un mensaje de error al modelo para que lo explique al usuario, sin propagar la excepción.
 - **Reintentos ante fallos transitorios.** Solo se repite la consulta si se agota el tiempo de espera, falla la conexión o se recibe un código HTTP 429 o 5xx. El sistema rechaza las fechas fuera del intervalo admitido sin llamar a la API.
-- **Recordatorio después de la pregunta.** Durante el desarrollo se observó que, en conversaciones largas, el modelo a veces respondía sobre el tiempo sin consultar la herramienta cuando las instrucciones solo figuraban en el mensaje del sistema. Esta observación está documentada en un comentario de `src/rag_tenerife/chat/prompts.py`. Su frecuencia no se midió en el cuaderno.
+- **Recordatorio después de la pregunta.** Durante el desarrollo se observó que, en conversaciones largas, el modelo a veces respondía sobre el tiempo sin consultar la herramienta cuando las instrucciones solo figuraban en el mensaje del sistema. Esta observación está documentada en un comentario de `src/rag_tenerife/chat/prompts.py`. Su frecuencia no se midió en el notebook.
 
 ### Interfaz y transmisión de respuestas
 
@@ -124,7 +124,7 @@ Los parámetros del modelo se configuran en `.env` y se muestran en el apartado 
 
 ### Evaluación y errores
 
-- **Métricas y juez propios.** En un primer momento del diseño se planteo realizar la evaluacion del RAG con la libreria RAGAS (Retrieval Augmented Generation Assessment), pero se descarto porque su instalación requiere una versión anterior de `jiter`. Se obto por metricas propias, el modelo utilizado para el juez es el mismo modelo utilizado paea el chat.
+- **Métricas y juez propios.** En un primer momento del diseño se planteó realizar la evaluación del RAG con la librería RAGAS (Retrieval Augmented Generation Assessment), pero se descartó porque su instalación requiere una versión anterior de `jiter`. Se optó por métricas propias. El modelo utilizado para el juez es el mismo que el utilizado para el chat.
 - **Protección de la clave de API.** El sistema solo muestra el tipo de error de OpenAI, ya que el mensaje original podría incluir parte de la clave.
 
 ## 5. Resultados
@@ -201,7 +201,7 @@ En la revisión manual de una de las repeticiones se detectaron tres errores cla
 
 ## 6. Casos límite
 
-La tabla resume los casos observados e indica el apartado del cuaderno en el que se documenta cada uno.
+La tabla resume los casos observados e indica el apartado del notebook en el que se documenta cada uno.
 
 | Caso | Comportamiento | Apartado |
 |---|---|---|
@@ -215,7 +215,7 @@ La tabla resume los casos observados e indica el apartado del cuaderno en el que
 | Interrupción simulada del servicio meteorológico | Realiza 3 intentos y responde sin indicar temperaturas | 7 |
 | Argumentos no válidos o herramienta inexistente (casos forzados) | Devuelve un error tipificado | 7 |
 
-El código también contempla solicitudes ajenas al turismo en Tenerife, intentos de modificar las instrucciones, consultas meteorológicas sobre lugares fuera de la isla y respuestas interrumpidas al alcanzar el límite de tokens. El cuaderno no incluye pruebas que permitan determinar cómo se comporta el modelo en esos casos.
+El código también contempla solicitudes ajenas al turismo en Tenerife, intentos de modificar las instrucciones, consultas meteorológicas sobre lugares fuera de la isla y respuestas interrumpidas al alcanzar el límite de tokens. El notebook no incluye pruebas que permitan determinar cómo se comporta el modelo en esos casos.
 
 ## 7. Limitaciones
 
@@ -232,9 +232,9 @@ El código también contempla solicitudes ajenas al turismo en Tenerife, intento
 - Una sola persona, familiarizada con la guía, redactó las preguntas y las agrupó en categorías para comparar los métodos de búsqueda. Algunas etiquetas de relevancia se ajustaron después de conocer los resultados.
 - La guía es breve. Cada búsqueda recupera 5 de los 29 fragmentos disponibles. Solo se evaluó un modelo de *embeddings*.
 - El mismo modelo generó y evaluó las respuestas. Una sola persona realizó la revisión manual.
-- Las comprobaciones `OK`/`FALLA` verifican propiedades concretas, por lo que su resultado no garantiza la veracidad de cada afirmación. Se probaron pocos casos y, salvo las repeticiones del apartado 9.4 del cuaderno, solo se realizó una ejecución.
+- Las comprobaciones `OK`/`FALLA` verifican propiedades concretas, por lo que su resultado no garantiza la veracidad de cada afirmación. Se probaron pocos casos y, salvo las repeticiones del apartado 9.4 del notebook, solo se realizó una ejecución.
 - No se evaluaron los parámetros `top_p` y `top_k`.
-- La interfaz web no se ha evaluado con usuarios. Las métricas proceden del cuaderno, que utiliza `ask`. No se midió el rendimiento de `ask_stream`.
+- La interfaz web no se ha evaluado con usuarios. Las métricas proceden del notebook, que utiliza `ask`. No se midió el rendimiento de `ask_stream`.
 - La comparación de tamaños de fragmento se limitó a la recuperación. La cantidad de texto recuperado varió entre configuraciones y el diseño de la prueba pudo favorecer los fragmentos de 800 caracteres con un solapamiento de 120 (véase el apartado 5.3).
 
 **Del sistema**
@@ -243,7 +243,7 @@ El código también contempla solicitudes ajenas al turismo en Tenerife, intento
 - El pronóstico se consulta en solo cuatro puntos. Para La Orotava se utiliza el pronóstico del Puerto de la Cruz y para el Teide, el de la base del teleférico. Este último no corresponde a la cumbre.
 - El índice local de Qdrant solo admite un proceso a la vez.
 - La interfaz web muestra las imágenes y la terminal indica sus rutas. El modelo no interpreta su contenido.
-- El prototipo aún carece de una API propia y de igual forma esta pendiente de fase de CI/CD.
+- El prototipo aún carece de una API propia y, de igual forma, está pendiente la fase de CI/CD.
 
 ## 8. Mejoras futuras
 
