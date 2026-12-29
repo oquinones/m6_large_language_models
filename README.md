@@ -45,6 +45,7 @@ La lógica está en el paquete `src/rag_tenerife`; el notebook y las demás inte
 ├── logs/                        # se genera: registro de ejecución
 ├── notebooks/
 │   └── rag_tenerife.ipynb       # entregable principal
+├── scripts/                     # tareas de setup.ps1 y comprobación del entorno
 ├── src/rag_tenerife/
 │   ├── core/                    # base común
 │   ├── ingestion/               # del PDF a los fragmentos
@@ -56,8 +57,10 @@ La lógica está en el paquete `src/rag_tenerife`; el notebook y las demás inte
 │   ├── ui/                      # interfaz web
 │   └── api/                     # API (sin implementar)
 ├── .env.example                 # plantilla de configuración
+├── environment.json             # versión de Python y qué comprobar del entorno
 ├── pyproject.toml               # dependencias
 ├── ruff.toml                    # reglas de estilo
+├── setup.ps1                    # vía rápida para Windows
 └── uv.lock                      # versiones fijadas
 ```
 
@@ -77,6 +80,34 @@ La lógica está en el paquete `src/rag_tenerife`; el notebook y las demás inte
 ## 🛠️ Instalación
 
 Hace falta [uv](https://docs.astral.sh/uv/), conexión a Internet y una clave de la API de OpenAI.
+
+### Vía rápida en Windows
+
+Desde PowerShell, `setup.ps1` usa el `uv` del equipo y, si no lo hay, lo descarga en `.tools/`:
+
+```powershell
+.\setup.ps1            # instala las dependencias, crea .env si falta y comprueba
+.\setup.ps1 index      # ingesta e indexación (después de poner la clave en .env)
+.\setup.ps1 app        # interfaz web
+```
+
+| Acción | Qué hace | ¿Gasta la clave? |
+|---|---|---|
+| `setup` (por defecto) | Instala las dependencias, crea `.env` si no existe (nunca lo sobrescribe) y ejecuta `check` | No |
+| `check` | Comprueba las dependencias, los ficheros del proyecto y la configuración | No |
+| `index` | Ingesta del PDF y creación del índice | Sí, en los embeddings |
+| `notebook` | Abre el notebook en JupyterLab, sin ejecutarlo | Abrirlo no; ejecutar sus celdas sí |
+| `app` | Inicia la interfaz web | Sí, en cada pregunta |
+
+Las opciones de Streamlit se añaden detrás de `app`: `.\setup.ps1 app --server.port=8502`.
+
+Si el equipo bloquea la ejecución de scripts:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+```
+
+### Instalación manual con uv
 
 ```bash
 uv sync --all-groups

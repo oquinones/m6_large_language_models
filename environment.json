@@ -1,0 +1,13 @@
+{
+  "python": "3.12.15",
+  "notebook": "notebooks/rag_tenerife.ipynb",
+  "imports": [
+    "rag_tenerife", "langchain_core", "langchain_openai", "langchain_qdrant",
+    "langchain_text_splitters", "fastembed", "pymupdf", "tiktoken",
+    "streamlit", "ipykernel", "nbconvert", "matplotlib"
+  ],
+  "resources": [
+    ".env.example", "uv.lock", "data/raw/TENERIFE.pdf",
+    "data/raw/TENERIFE.sections.yaml"
+  ]
+}

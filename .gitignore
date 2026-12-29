@@ -51,3 +51,6 @@ venv.bak/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local tools downloaded by setup.ps1
+/.tools/
